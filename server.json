@@ -1,0 +1,37 @@
+﻿{
+    "$schema":  "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+    "name":  "io.github.hamzaqai/intelliacore-afip",
+    "description":  "Real-time fraud intelligence screening for IBANs (FR/MA), phone numbers, multi-chain crypto wallets, phishing domains, URLs and scammer emails.",
+    "repository":  {
+                       "url":  "https://github.com/HamzaQai/intelliacore-mcp-afip",
+                       "source":  "github"
+                   },
+    "version":  "1.0.0",
+    "packages":  [
+                     {
+                         "registryType":  "npm",
+                         "registryBaseUrl":  "https://registry.npmjs.org",
+                         "identifier":  "@intelliacore/mcp-afip",
+                         "version":  "1.0.0",
+                         "transport":  {
+                                           "type":  "stdio"
+                                       },
+                         "environmentVariables":  [
+                                                      {
+                                                          "name":  "AFIP_API_KEY",
+                                                          "description":  "Your Intelliacore AFIP API key (https://intelliacore.fr/offre/)",
+                                                          "isRequired":  true,
+                                                          "format":  "string",
+                                                          "isSecret":  true
+                                                      },
+                                                      {
+                                                          "name":  "AFIP_API_URL",
+                                                          "description":  "Optional AFIP API base URL (defaults to https://api.intelliacore.fr)",
+                                                          "isRequired":  false,
+                                                          "format":  "string",
+                                                          "isSecret":  false
+                                                      }
+                                                  ]
+                     }
+                 ]
+}

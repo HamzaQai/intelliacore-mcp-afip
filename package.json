@@ -1,0 +1,53 @@
+﻿{
+    "name":  "@intelliacore/mcp-afip",
+    "version":  "1.0.0",
+    "description":  "Official MCP server for Intelliacore AFIP â€” Agentic Fraud Intelligence Platform. Screen IBANs, phones, crypto wallets, domains, URLs and emails from any AI agent.",
+    "license":  "MIT",
+    "type":  "module",
+    "main":  "./dist/index.js",
+    "bin":  {
+                "mcp-afip":  "./dist/index.js"
+            },
+    "files":  [
+                  "dist",
+                  "README.md",
+                  "server.json",
+                  "smithery.yaml"
+              ],
+    "keywords":  [
+                     "mcp",
+                     "model-context-protocol",
+                     "fraud",
+                     "antifraud",
+                     "iban",
+                     "crypto",
+                     "phishing",
+                     "threat-intelligence",
+                     "intelliacore",
+                     "afip"
+                 ],
+    "homepage":  "https://intelliacore.fr",
+    "repository":  {
+                       "type":  "git",
+                       "url":  "https://github.com/HamzaQai/intelliacore-mcp-afip.git"
+                   },
+    "engines":  {
+                    "node":  "\u003e=20.0.0"
+                },
+    "scripts":  {
+                    "build":  "tsc -p tsconfig.build.json",
+                    "typecheck":  "tsc --noEmit",
+                    "test":  "vitest run",
+                    "start":  "node dist/index.js",
+                    "prepare":  "npm run build"
+                },
+    "dependencies":  {
+                         "@modelcontextprotocol/sdk":  "^1.12.0",
+                         "zod":  "^3.24.0"
+                     },
+    "devDependencies":  {
+                            "@types/node":  "^22.0.0",
+                            "typescript":  "^5.8.0",
+                            "vitest":  "^3.1.0"
+                        }
+}
