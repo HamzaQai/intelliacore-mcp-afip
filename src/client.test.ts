@@ -131,6 +131,84 @@ describe("AfipClient", () => {
       detail: "Invalid or revoked API key",
     });
   });
+
+  it("queries the Threat Intelligence Explorer with X-API-Key", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      mockJsonResponse({
+        access_tier: "authenticated",
+        entity: { label: "bnp-paribas", confirmed_count: 142 },
+      }),
+    );
+
+    const client = new AfipClient({
+      apiKey: "afip_live_test_key",
+      fetchImpl: fetchMock,
+    });
+
+    const res = await client.exploreThreatIntelligence("bnp-paribas");
+    expect(res.access_tier).toBe("authenticated");
+    const [calledUrl, init] = fetchMock.mock.calls[0]!;
+    expect(calledUrl).toBe(
+      `${DEFAULT_AFIP_API_URL}/api/v1/self-serve/explorer?q=bnp-paribas`,
+    );
+    expect(init?.method).toBe("GET");
+    expect((init?.headers as Record<string, string>)["X-API-Key"]).toBe(
+      "afip_live_test_key",
+    );
+  });
+
+  it("inspects a RIB or supplier invoice without server storage", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      mockJsonResponse({
+        verdict: "high_anomaly_risk",
+        zero_storage_guarantee: true,
+      }),
+    );
+
+    const client = new AfipClient({
+      apiKey: "afip_live_test_key",
+      fetchImpl: fetchMock,
+    });
+
+    const res = await client.inspectRibOrInvoice({
+      text_content: "IBAN FR76 1659 8000 0100 0012 3456 726 - Banque BNP Paribas",
+      stated_supplier_or_bank: "BNP Paribas",
+    });
+
+    expect(res.verdict).toBe("high_anomaly_risk");
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      `${DEFAULT_AFIP_API_URL}/api/v1/acquisition/inspect-document`,
+    );
+  });
+
+  it("submits a B2B Give-to-Get mutualized signal", async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      mockJsonResponse({
+        accepted: true,
+        credits_awarded: 120,
+        entity_role: "POTENTIAL_VICTIM_OR_MULE",
+      }),
+    );
+
+    const client = new AfipClient({
+      apiKey: "afip_live_test_key",
+      fetchImpl: fetchMock,
+    });
+
+    const res = await client.mutualizeSignal({
+      indicator_type: "domain",
+      value: "espace-securite-virement.example",
+      scam_type: "bec_fake_rib",
+      evidence_summary: "Observed in BEC supplier invoice redirection attempt",
+      gdpr_lawful_basis_ack: true,
+    });
+
+    expect(res.accepted).toBe(true);
+    expect(res.credits_awarded).toBe(120);
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      `${DEFAULT_AFIP_API_URL}/api/v1/acquisition/mutualize`,
+    );
+  });
 });
 
 describe("Distribution manifests", () => {
@@ -150,7 +228,7 @@ describe("Distribution manifests", () => {
     };
 
     expect(parsed.name).toBe("io.github.hamzaqai/intelliacore-afip");
-    expect(parsed.version).toBe("1.0.0");
+    expect(parsed.version).toBe("1.1.0");
     expect(parsed.packages[0]?.registryType).toBe("npm");
     expect(parsed.packages[0]?.identifier).toBe("@intelliacore/mcp-afip");
     expect(

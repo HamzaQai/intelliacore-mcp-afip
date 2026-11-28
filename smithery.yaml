@@ -1,0 +1,28 @@
+# Smithery configuration for Intelliacore AFIP MCP Server
+# https://smithery.ai/docs/config#smitheryyaml
+
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    required:
+      - afipApiKey
+    properties:
+      afipApiKey:
+        type: string
+        title: Intelliacore AFIP API Key
+        description: Your Intelliacore AFIP API key (get one instantly at https://intelliacore.fr/offre/).
+      afipApiUrl:
+        type: string
+        title: AFIP API Base URL
+        default: https://api.intelliacore.fr
+        description: Optional custom AFIP API base URL (defaults to https://api.intelliacore.fr).
+  commandFunction: |-
+    (config) => ({
+      command: "node",
+      args: ["dist/index.js"],
+      env: {
+        AFIP_API_KEY: config.afipApiKey,
+        AFIP_API_URL: config.afipApiUrl || "https://api.intelliacore.fr",
+      },
+    })

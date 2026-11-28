@@ -76,6 +76,23 @@ export interface ScreeningFeedbackResponse {
   counts?: boolean;
 }
 
+export interface DocumentInspectRequest {
+  text_content?: string;
+  pdf_base64?: string;
+  filename?: string;
+  stated_supplier_or_bank?: string;
+}
+
+export interface MutualizeSignalRequest {
+  contributor_sector?: string;
+  indicator_type: string;
+  value: string;
+  scam_type?: string;
+  corroboration_type?: string;
+  evidence_summary: string;
+  gdpr_lawful_basis_ack: boolean;
+}
+
 export interface AfipClientConfig {
   apiKey: string;
   apiUrl?: string;
@@ -97,7 +114,7 @@ export class AfipApiError extends Error {
 
 export const DEFAULT_AFIP_API_URL = "https://api.intelliacore.fr";
 const DEFAULT_TIMEOUT_MS = 15_000;
-const USER_AGENT = "@intelliacore/mcp-afip/1.0.0";
+const USER_AGENT = "@intelliacore/mcp-afip/1.1.0";
 
 export class AfipClient {
   private readonly apiKey: string;
@@ -119,23 +136,9 @@ export class AfipClient {
     this.fetchImpl = config.fetchImpl ?? fetch;
   }
 
-  private async postJson<TResponse>(
-    path: string,
-    body: unknown,
+  private async handleResponse<TResponse>(
+    response: Response,
   ): Promise<TResponse> {
-    const url = `${this.baseUrl}${path}`;
-    const response = await this.fetchImpl(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
-        "X-API-Key": this.apiKey,
-        "User-Agent": USER_AGENT,
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(this.timeoutMs),
-    });
-
     if (!response.ok) {
       let detail = response.statusText || "Request failed";
       try {
@@ -159,6 +162,39 @@ export class AfipClient {
     return (await response.json()) as TResponse;
   }
 
+  private async getJson<TResponse>(path: string): Promise<TResponse> {
+    const url = `${this.baseUrl}${path}`;
+    const response = await this.fetchImpl(url, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "X-API-Key": this.apiKey,
+        "User-Agent": USER_AGENT,
+      },
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+    return this.handleResponse<TResponse>(response);
+  }
+
+  private async postJson<TResponse>(
+    path: string,
+    body: unknown,
+  ): Promise<TResponse> {
+    const url = `${this.baseUrl}${path}`;
+    const response = await this.fetchImpl(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "X-API-Key": this.apiKey,
+        "User-Agent": USER_AGENT,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+    return this.handleResponse<TResponse>(response);
+  }
+
   async screenIdentifier(
     request: ScreeningCheckRequest,
   ): Promise<ScreeningResult> {
@@ -179,6 +215,33 @@ export class AfipClient {
   ): Promise<ScreeningFeedbackResponse> {
     return this.postJson<ScreeningFeedbackResponse>(
       "/api/v1/screening/feedback",
+      request,
+    );
+  }
+
+  async exploreThreatIntelligence(
+    query: string,
+  ): Promise<Record<string, unknown>> {
+    const encoded = encodeURIComponent(query.trim());
+    return this.getJson<Record<string, unknown>>(
+      `/api/v1/self-serve/explorer?q=${encoded}`,
+    );
+  }
+
+  async inspectRibOrInvoice(
+    request: DocumentInspectRequest,
+  ): Promise<Record<string, unknown>> {
+    return this.postJson<Record<string, unknown>>(
+      "/api/v1/acquisition/inspect-document",
+      request,
+    );
+  }
+
+  async mutualizeSignal(
+    request: MutualizeSignalRequest,
+  ): Promise<Record<string, unknown>> {
+    return this.postJson<Record<string, unknown>>(
+      "/api/v1/acquisition/mutualize",
       request,
     );
   }

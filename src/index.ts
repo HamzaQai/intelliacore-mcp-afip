@@ -14,7 +14,7 @@ function createClientFromEnv(): AfipClient {
 async function main(): Promise<void> {
   const server = new McpServer({
     name: "intelliacore-afip",
-    version: "1.0.0",
+    version: "1.1.0",
   });
 
   // Lazily construct the client on first tool call so MCP registries and
