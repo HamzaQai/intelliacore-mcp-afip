@@ -5,13 +5,11 @@ startCommand:
   type: stdio
   configSchema:
     type: object
-    required:
-      - afipApiKey
     properties:
       afipApiKey:
         type: string
         title: Intelliacore AFIP API Key
-        description: Your Intelliacore AFIP API key (get one instantly at https://intelliacore.fr/offre/).
+        description: Optional for public forensics/explorer tools; required for commercial screening & intel tools (get a free Sandbox key in 10s at https://intelliacore.fr/offre/).
       afipApiUrl:
         type: string
         title: AFIP API Base URL
@@ -22,7 +20,7 @@ startCommand:
       command: "node",
       args: ["dist/index.js"],
       env: {
-        AFIP_API_KEY: config.afipApiKey,
+        ...(config.afipApiKey ? { AFIP_API_KEY: config.afipApiKey } : {}),
         AFIP_API_URL: config.afipApiUrl || "https://api.intelliacore.fr",
       },
     })

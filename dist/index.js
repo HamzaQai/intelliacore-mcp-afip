@@ -1,21 +1,25 @@
 #!/usr/bin/env node
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { AfipClient, DEFAULT_AFIP_API_URL } from "./client.js";
 import { registerAfipTools } from "./tools.js";
-function createClientFromEnv() {
+export const MCP_SERVER_VERSION = "1.2.0";
+export function createClientFromEnv() {
     return new AfipClient({
         apiKey: process.env.AFIP_API_KEY ?? "",
         apiUrl: process.env.AFIP_API_URL ?? DEFAULT_AFIP_API_URL,
+        xPayment: process.env.AFIP_X402_PAYMENT ?? "",
     });
 }
-async function main() {
+export async function main() {
     const server = new McpServer({
         name: "intelliacore-afip",
-        version: "1.0.0",
+        version: MCP_SERVER_VERSION,
     });
-    // Lazily construct the client on first tool call so MCP registries and
-    // clients can inspect tools/list without requiring credentials at boot.
+    // Construct client lazily so registries and zero-key public/acquisition tools
+    // work immediately without requiring AFIP_API_KEY at startup.
     let cachedClient = null;
     const getClient = () => {
         if (!cachedClient) {
@@ -27,7 +31,19 @@ async function main() {
     const transport = new StdioServerTransport();
     await server.connect(transport);
 }
-main().catch((err) => {
-    console.error("Fatal error starting @intelliacore/mcp-afip:", err);
-    process.exit(1);
-});
+function isExecutedDirectly() {
+    if (!process.argv[1])
+        return false;
+    try {
+        return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+    }
+    catch {
+        return false;
+    }
+}
+if (isExecutedDirectly()) {
+    main().catch((err) => {
+        console.error("Fatal error starting @intelliacore/mcp-afip:", err);
+        process.exit(1);
+    });
+}

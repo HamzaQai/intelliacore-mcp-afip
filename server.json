@@ -1,27 +1,27 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
   "name": "io.github.hamzaqai/intelliacore-afip",
-  "description": "Real-time fraud intelligence screening, Threat Intelligence Graph explorer, Fake RIB/Invoice forensics, and B2B Give-to-Get mutualization for IBANs (FR/MA), phones, multi-chain crypto wallets, phishing domains, URLs and scammer emails.",
+  "description": "12 fraud-intelligence & forensics tools for AI agents: IBAN/phone/wallet/domain screening, Fake RIB & invoice PDF forensics, .EML spoofing analysis, SMS/WhatsApp scam detection, storefront audits, SIRENE KYB, brand monitor, crypto intel, Copilot takedown briefs & Give-to-Get mutualization.",
   "repository": {
     "url": "https://github.com/HamzaQai/AGENTIC-FRAUD-INTELLIGENCE-PLATFORM",
     "source": "github",
     "subfolder": "packages/mcp-afip"
   },
-  "version": "1.1.0",
+  "version": "1.2.0",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@intelliacore/mcp-afip",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "transport": {
         "type": "stdio"
       },
       "environmentVariables": [
         {
           "name": "AFIP_API_KEY",
-          "description": "Your Intelliacore AFIP API key (https://intelliacore.fr/offre/)",
-          "isRequired": true,
+          "description": "Optional for public forensics/explorer tools; required for commercial screening & intelligence tools. Get a free Sandbox key in 10s at https://intelliacore.fr/offre/",
+          "isRequired": false,
           "format": "string",
           "isSecret": true
         },
@@ -33,6 +33,12 @@
           "isSecret": false
         }
       ]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://api.intelliacore.fr/mcp"
     }
   ]
 }
