@@ -138,7 +138,7 @@ export function registerAfipTools(
   // 3. afip_inspect_rib_or_invoice
   server.tool(
     "afip_inspect_rib_or_invoice",
-    "Zero-storage forensic inspection of a supplier invoice or bank RIB (text or base64 PDF). Detects Mod-97 errors, ECB/BAM bank code vs stated bank/supplier mismatches, IBAN vs SWIFT/BIC country conflicts, domestic French SIRET paired with foreign IBANs, lookalike/disposable emails, and PDF editing software tampering (Canva/Photoshop, multiple %%EOF revisions). Works without AFIP_API_KEY.",
+    "Zero-storage forensic inspection of a supplier invoice or bank RIB (text or base64 PDF). Detects Mod-97 errors, ECB/BAM bank code vs stated bank/supplier mismatches, IBAN vs SWIFT/BIC country conflicts, domestic French SIRET paired with foreign IBANs, lookalike/disposable emails, and multiple incremental PDF binary saves (%%EOF >= 3 on text-selectable PDFs <= 5 MB). Works without AFIP_API_KEY.",
     {
       text_content: z
         .string()
@@ -269,7 +269,7 @@ export function registerAfipTools(
   // 7. afip_company_kyb_check
   server.tool(
     "afip_company_kyb_check",
-    "Cross-check a company name, domain, or SIREN/SIRET against official French INSEE SIRENE corporate registry data and financial regulator warning lists (AMF, ACPR). Detects shell age anomalies, dissolved entities, and clone firm impersonation. Requires AFIP_API_KEY or x402 USDC.",
+    "Cross-check a company name, domain, or SIREN/SIRET against official French INSEE SIRENE corporate registry data and the public French AMF warning list (data.gouv.fr, Licence Ouverte 2.0). Detects shell age anomalies, dissolved entities, and clone firm impersonation. Requires AFIP_API_KEY or x402 USDC.",
     {
       query: z
         .string()

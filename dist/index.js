@@ -5,7 +5,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { AfipClient, DEFAULT_AFIP_API_URL } from "./client.js";
 import { registerAfipTools } from "./tools.js";
-export const MCP_SERVER_VERSION = "1.2.0";
+export const MCP_SERVER_VERSION = "1.2.1";
 export function createClientFromEnv() {
     return new AfipClient({
         apiKey: process.env.AFIP_API_KEY ?? "",
