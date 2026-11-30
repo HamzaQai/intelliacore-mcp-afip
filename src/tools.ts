@@ -59,14 +59,14 @@ export function registerAfipTools(
   // 1. afip_screen_identifier
   server.tool(
     "afip_screen_identifier",
-    "Screen a single identifier (IBAN, FR/MA RIB, phone number, BTC/ETH/TRX/LTC/XRP/TON/Solana crypto wallet, domain, URL, email, or BIC) against Intelliacore confirmed fraud intelligence. Requires AFIP_API_KEY (free Sandbox at https://intelliacore.fr/offre/) or x402 USDC payment.",
+    "Check a single identifier (IBAN, E.164 phone number, BTC/ETH/TRX/LTC/XRP/TON/Solana crypto wallet, domain, URL, Unicode/Punycode email, or BIC) against over 2 million entries from public threat lists and our proof rules, separating proven findings from reported sightings with origin and date. Requires AFIP_API_KEY (free Sandbox at https://intelliacore.fr/en/offer/) or x402 USDC payment.",
     {
       identifier: z
         .string()
         .min(2)
         .max(500)
         .describe(
-          "Identifier to screen (FR/EU IBAN, MA RIB, +33/+212 phone, crypto wallet address, domain, URL, or email)",
+          "Identifier to check (IBAN, E.164 phone, crypto wallet address, domain, URL, email, or BIC)",
         ),
       identifier_type: identifierTypeSchema
         .optional()
@@ -82,7 +82,7 @@ export function registerAfipTools(
         .min(3)
         .max(10)
         .optional()
-        .describe("Optional currency code (e.g., EUR, MAD, USD)"),
+        .describe("Optional ISO currency code (e.g., EUR, USD, GBP)"),
       reference: z
         .string()
         .max(120)
@@ -138,14 +138,14 @@ export function registerAfipTools(
   // 3. afip_inspect_rib_or_invoice
   server.tool(
     "afip_inspect_rib_or_invoice",
-    "Zero-storage forensic inspection of a supplier invoice or bank RIB (text or base64 PDF). Detects Mod-97 errors, ECB/BAM bank code vs stated bank/supplier mismatches, IBAN vs SWIFT/BIC country conflicts, domestic French SIRET paired with foreign IBANs, lookalike/disposable emails, and multiple incremental PDF binary saves (%%EOF >= 3 on text-selectable PDFs <= 5 MB). Works without AFIP_API_KEY.",
+    "Zero-storage Supplier & Invoice Check in RAM (text or base64 PDF <= 5 MB). Verifies ISO 7064 Mod-97 IBAN checksums, IBAN vs SWIFT/BIC country alignment, bank/company registries where covered (returns not_checked otherwise — see https://intelliacore.fr/en/coverage/), lookalike/disposable emails, and multiple incremental PDF binary saves (%%EOF >= 3 on text-selectable PDFs). Works without AFIP_API_KEY.",
     {
       text_content: z
         .string()
         .max(40_000)
         .optional()
         .default("")
-        .describe("Extracted text from the RIB, payment change email, or supplier invoice"),
+        .describe("Extracted text from the bank-change notice, email, or supplier invoice"),
       pdf_base64: z
         .string()
         .max(6_000_000)
@@ -161,7 +161,7 @@ export function registerAfipTools(
         .max(140)
         .optional()
         .describe(
-          "Optional expected bank or supplier name (e.g., 'BNP Paribas', 'Société Générale', 'Attijariwafa') to cross-check against the IBAN bank code",
+          "Optional expected bank or supplier name to cross-check against the IBAN bank directory where covered",
         ),
     },
     async ({ text_content, pdf_base64, filename, stated_supplier_or_bank }) => {
@@ -172,7 +172,7 @@ export function registerAfipTools(
             content: [
               {
                 type: "text" as const,
-                text: "Provide either 'text_content' or 'pdf_base64' to inspect a RIB or supplier invoice.",
+                text: "Provide either 'text_content' or 'pdf_base64' to inspect a supplier invoice or bank notice.",
               },
             ],
           };
@@ -193,7 +193,7 @@ export function registerAfipTools(
   // 4. afip_inspect_email_eml
   server.tool(
     "afip_inspect_email_eml",
-    "Zero-network passive forensic analysis of a raw .eml email (RFC 5322 headers + MIME body). Detects SPF/DKIM/DMARC authentication failures, Reply-To / Return-Path / From display-name BEC spoofing, malicious link domains, and embedded fake RIB/invoice signals. Works without AFIP_API_KEY.",
+    "Zero-network passive analysis of a raw .eml email (RFC 5322 headers + MIME body). Detects SPF/DKIM/DMARC authentication failures, Reply-To / Return-Path / From display-name BEC spoofing, suspicious link domains, and embedded bank-detail redirects. Works without AFIP_API_KEY.",
     {
       raw_eml: z
         .string()
@@ -214,18 +214,18 @@ export function registerAfipTools(
   // 5. afip_inspect_sms_whatsapp
   server.tool(
     "afip_inspect_sms_whatsapp",
-    "Analyze a suspicious SMS or WhatsApp message written in French, English, Arabic, or Moroccan Darija for phishing links, fake bank advisor lures, parcel/ANTAI/Ameli smishing, and mule IBAN/phone extraction. Works without AFIP_API_KEY.",
+    "Analyze a suspicious SMS or chat message for phishing links, fake advisor lures, delivery smishing, and embedded IBAN/phone/wallet extraction. Works without AFIP_API_KEY.",
     {
       message: z
         .string()
         .min(4)
         .max(4_000)
-        .describe("Suspicious SMS or WhatsApp text message (supports FR, EN, Arabic, and Darija)"),
+        .describe("Suspicious SMS or messaging text"),
       lang: z
         .enum(["fr", "en"])
         .optional()
-        .default("fr")
-        .describe("Preferred response language for the diagnostic summary ('fr' or 'en')"),
+        .default("en")
+        .describe("Preferred response language for the summary ('en' or 'fr')"),
     },
     async ({ message, lang }) => {
       try {
@@ -240,18 +240,18 @@ export function registerAfipTools(
   // 6. afip_storefront_audit
   server.tool(
     "afip_storefront_audit",
-    "Audit an e-commerce storefront or merchant website URL/domain for scam indicators, fake shop infrastructure clustering, live DNS/HTTP liveness, brand impersonation, INSEE SIRENE company match, and dynamic threat score. Requires AFIP_API_KEY or x402 USDC.",
+    "Check an e-commerce storefront or merchant website URL/domain for open-list phishing matches, brand impersonation signals, live DNS/HTTP status, and corporate registry concordance where covered (unconnected jurisdictions return not_checked). Requires AFIP_API_KEY or x402 USDC.",
     {
       url_or_domain: z
         .string()
         .min(3)
         .max(255)
-        .describe("Merchant website URL or domain to audit (e.g. 'https://promo-sneakers-paris.shop')"),
+        .describe("Merchant website URL or domain to check (e.g. 'https://promo-sneakers-outlet.shop')"),
       stated_company_or_siret: z
         .string()
         .max(120)
         .optional()
-        .describe("Optional stated company legal name or French SIREN/SIRET from the site's legal notice (mentions légales)"),
+        .describe("Optional stated company legal name or national registration ID from the site's legal notice"),
     },
     async ({ url_or_domain, stated_company_or_siret }) => {
       try {
@@ -269,20 +269,19 @@ export function registerAfipTools(
   // 7. afip_company_kyb_check
   server.tool(
     "afip_company_kyb_check",
-    "Cross-check a company name, domain, or SIREN/SIRET against official French INSEE SIRENE corporate registry data and the public French AMF warning list (data.gouv.fr, Licence Ouverte 2.0). Detects shell age anomalies, dissolved entities, and clone firm impersonation. Requires AFIP_API_KEY or x402 USDC.",
+    "Cross-check a company name, domain, or registration ID against connected open corporate and public warning registries. Coverage varies by country — returns not_checked when no local registry is connected (see https://intelliacore.fr/en/coverage/). Requires AFIP_API_KEY or x402 USDC.",
     {
       query: z
         .string()
         .min(2)
         .max(200)
-        .describe("Company legal name, SIREN/SIRET number, or financial entity name to verify"),
+        .describe("Company legal name, domain, or registration number to check"),
       regulator: z
         .string()
         .min(2)
         .max(40)
         .optional()
-        .default("amf_france")
-        .describe("Regulator list context for clone/blacklist cross-checking (default: 'amf_france')"),
+        .describe("Optional public warning-list code (coverage varies by jurisdiction)"),
     },
     async ({ query, regulator }) => {
       try {
@@ -297,13 +296,13 @@ export function registerAfipTools(
   // 8. afip_brand_impersonation_scan
   server.tool(
     "afip_brand_impersonation_scan",
-    "Scan confirmed threat-intelligence feeds and Certificate Transparency monitors for active typosquatting, homograph, and lookalike phishing domains targeting a brand. Requires AFIP_API_KEY or x402 USDC.",
+    "Brand Watch: scan Certificate Transparency logs (crt.sh), permutation/DNS checks, and attributed open threat lists for active typosquatting, homograph, and lookalike phishing domains targeting a brand while excluding declared official domains. Requires AFIP_API_KEY or x402 USDC.",
     {
       brand: z
         .string()
         .min(3)
         .max(64)
-        .describe("Brand keyword or company slug to scan (e.g. 'paypal', 'revolut', 'qonto', 'bnp-paribas')"),
+        .describe("Brand keyword or company slug to scan (e.g. 'paypal', 'revolut', 'stripe')"),
       official_domains: z
         .array(z.string().min(3).max(255))
         .max(20)
@@ -336,7 +335,7 @@ export function registerAfipTools(
   // 9. afip_crypto_wallet_intel
   server.tool(
     "afip_crypto_wallet_intel",
-    "Inspect a cryptocurrency wallet (BTC, ETH/EVM, TRX) for OFAC/sanctions hits, live on-chain balance, transaction velocity, and 1-hop consolidation/cash-out counterparties. Requires AFIP_API_KEY or x402 USDC.",
+    "Inspect a cryptocurrency wallet (BTC, ETH/EVM, TRX) for OFAC SDN sanctions status, live public RPC balance/activity, and BTC 1-hop outbound recipients. Requires AFIP_API_KEY or x402 USDC.",
     {
       address: z
         .string()
@@ -350,7 +349,7 @@ export function registerAfipTools(
         .max(25)
         .optional()
         .default(10)
-        .describe("Maximum 1-hop outbound counterparty fan-out to inspect (1-25)"),
+        .describe("Maximum 1-hop outbound recipient fan-out to inspect (1-25)"),
     },
     async ({ address, max_hops }) => {
       try {
@@ -368,14 +367,14 @@ export function registerAfipTools(
   // 10. afip_threat_explorer
   server.tool(
     "afip_threat_explorer",
-    "Explore the Intelliacore Threat Intelligence Graph for a domain, brand slug, crypto wallet, email, or IP cluster. Works without AFIP_API_KEY in public redacted mode; setting AFIP_API_KEY unlocks full IP addresses, captured HTML titles, extended cluster siblings, and SHA-256 evidence hashes.",
+    "Explore the Intelliacore Base and attributed open-list sightings for a domain, brand slug, crypto wallet, email, or IP cluster. Works without AFIP_API_KEY in public redacted mode; setting AFIP_API_KEY unlocks full IP clusters, captured HTML titles, and SHA-256 proofs.",
     {
       query: z
         .string()
         .min(2)
         .max(250)
         .describe(
-          "Domain, brand slug (e.g. 'bnp-paribas', 'credit-agricole', 'attijariwafa'), wallet address, or entity query",
+          "Domain, brand slug (e.g. 'paypal', 'revolut', 'stripe'), wallet address, or entity query",
         ),
     },
     async ({ query }) => {
@@ -391,7 +390,7 @@ export function registerAfipTools(
   // 11. afip_copilot_takedown_brief
   server.tool(
     "afip_copilot_takedown_brief",
-    "Generate a 5-layer forensic investigation brief (DB intelligence + lexical ML + DNS/HTTP live probe + on-chain/INSEE telemetry) and a ready-to-send registrar/hosting abuse takedown notice for a malicious domain, URL, or wallet. Requires AFIP_API_KEY or x402 USDC.",
+    "Generate a multi-layer technical brief (attributed list check + lexical rules + live DNS/HTTP probe + on-chain/registry check where covered) and a registrar/hosting abuse notice draft for a suspicious domain, URL, or wallet. Requires AFIP_API_KEY or x402 USDC.",
     {
       target: z
         .string()

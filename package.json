@@ -1,7 +1,7 @@
 {
   "name": "@intelliacore/mcp-afip",
-  "version": "1.2.1",
-  "description": "Official MCP server for Intelliacore — Agentic Fraud Intelligence Platform. 12 tools for IBAN/phone/crypto/domain screening, Fake RIB & PDF invoice forensics, .EML spoofing detection, SMS/WhatsApp lure analysis, e-commerce storefront audits, SIRENE KYB, brand impersonation radar, on-chain crypto intel, Copilot takedown briefs, and Give-to-Get mutualization.",
+  "version": "1.3.0",
+  "description": "Worldwide fraud intelligence: check any website, link, crypto wallet, brand or supplier before you trust it. 12 MCP tools for Threat Check API, Brand Watch, and zero-storage Supplier & Invoice Check, separating proven findings from reported sightings.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",

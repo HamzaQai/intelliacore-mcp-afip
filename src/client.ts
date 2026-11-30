@@ -388,12 +388,13 @@ export class AfipClient {
     request: CompanyKybCheckRequest,
   ): Promise<Record<string, unknown>> {
     const q = request.query.trim();
-    const regulator = (request.regulator ?? "amf_france").trim() || "amf_france";
     const params = new URLSearchParams({
       q,
       entity: q,
-      regulator,
     });
+    if (request.regulator && request.regulator.trim()) {
+      params.set("regulator", request.regulator.trim());
+    }
     return this.getJson<Record<string, unknown>>(
       `/api/v1/self-serve/regulator-cross-check?${params.toString()}`,
       { requireAuth: true, toolLabel: "afip_company_kyb_check" },

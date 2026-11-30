@@ -191,11 +191,10 @@ describe("AfipClient (v1.2.0 — 12 Microproduct Tools)", () => {
 
     const kyb = await client.checkCompanyKyb({
       query: "Intelliacore",
-      regulator: "amf_france",
     });
     expect(kyb.matches).toBe(1);
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain(
-      "/api/v1/self-serve/regulator-cross-check?q=Intelliacore&entity=Intelliacore&regulator=amf_france",
+      "/api/v1/self-serve/regulator-cross-check?q=Intelliacore&entity=Intelliacore",
     );
 
     const brand = await client.scanBrandImpersonation({
@@ -285,7 +284,7 @@ describe("MCP Server tool registration & manifests (v1.2.0)", () => {
     await server.close();
   });
 
-  it("has synchronized v1.2.1 versions across package.json, server.json, and index.ts", () => {
+  it("has synchronized v1.3.0 versions across package.json, server.json, and index.ts", () => {
     const pkg = JSON.parse(
       readFileSync(resolve(process.cwd(), "package.json"), "utf-8"),
     ) as { version: string };
@@ -298,11 +297,11 @@ describe("MCP Server tool registration & manifests (v1.2.0)", () => {
       remotes?: Array<{ type: string; url: string }>;
     };
 
-    expect(MCP_SERVER_VERSION).toBe("1.2.1");
-    expect(pkg.version).toBe("1.2.1");
-    expect(srv.version).toBe("1.2.1");
+    expect(MCP_SERVER_VERSION).toBe("1.3.0");
+    expect(pkg.version).toBe("1.3.0");
+    expect(srv.version).toBe("1.3.0");
     expect(srv.packages[0]?.identifier).toBe("@intelliacore/mcp-afip");
-    expect(srv.packages[0]?.version).toBe("1.2.1");
+    expect(srv.packages[0]?.version).toBe("1.3.0");
     expect(srv.remotes?.[0]?.url).toBe("https://api.intelliacore.fr/mcp");
   });
 });

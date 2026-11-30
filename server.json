@@ -1,19 +1,19 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
   "name": "io.github.hamzaqai/intelliacore-afip",
-  "description": "12 fraud-intelligence & forensics tools for AI agents: IBAN/phone/wallet/domain screening, Fake RIB & invoice PDF forensics, .EML spoofing analysis, SMS/WhatsApp scam detection, storefront audits, SIRENE KYB, brand monitor, crypto intel, Copilot takedown briefs & Give-to-Get mutualization.",
+  "description": "Worldwide fraud intelligence: check any website, link, crypto wallet, brand or supplier before you trust it. 12 MCP tools for Threat Check API, Brand Watch, and zero-storage Supplier & Invoice Check, separating proven findings from reported sightings.",
   "repository": {
     "url": "https://github.com/HamzaQai/AGENTIC-FRAUD-INTELLIGENCE-PLATFORM",
     "source": "github",
     "subfolder": "packages/mcp-afip"
   },
-  "version": "1.2.1",
+  "version": "1.3.0",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@intelliacore/mcp-afip",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "transport": {
         "type": "stdio"
       },
