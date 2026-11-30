@@ -16,7 +16,7 @@ Official [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server 
 
 | # | Tool | Offer | Endpoint | Auth | Capability |
 | :-: | --- | --- | --- | :---: | --- |
-| 1 | `afip_screen_identifier` | **Threat Check API** | `POST /api/v1/screening/check` | `AFIP_API_KEY` / `x402` | Check an IBAN, E.164 phone, 7-chain crypto wallet (`BTC/ETH/TRX/LTC/XRP/TON/SOL`), domain, URL, Unicode/Punycode email, or BIC in `< 50 ms`. |
+| 1 | `afip_screen_identifier` | **Threat Check API** | `POST /api/v1/screening/check` | `AFIP_API_KEY` / `x402` | Check an IBAN, E.164 phone, 7-chain crypto wallet (`BTC/ETH/TRX/LTC/XRP/TON/SOL`), domain, URL, Unicode/Punycode email, or BIC. |
 | 2 | `afip_screen_batch` | **Threat Check API** | `POST /api/v1/screening/batch` | `AFIP_API_KEY` / `x402` | Check 1 to 100 mixed identifiers in one synchronous call. |
 | 3 | `afip_inspect_rib_or_invoice` | **Supplier & Invoice Check** | `POST /api/v1/acquisition/inspect-document` | Optional (Free) | Zero-storage Supplier & Invoice Check in RAM: ISO 7064 Mod-97, IBAN/BIC alignment, bank/company registries where covered (`not_checked` otherwise — see [Coverage](https://intelliacore.fr/en/coverage/)), and `%%EOF >= 3` PDF edit markers (`<= 5 MB`). |
 | 4 | `afip_inspect_email_eml` | **Supplier & Invoice Check** | `POST /api/v1/acquisition/ingest-eml` | Optional (Free) | Zero-network `.eml` header & MIME body check: SPF/DKIM/DMARC failures, Reply-To BEC redirects, and suspicious links. |
@@ -33,27 +33,16 @@ Official [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server 
 
 ---
 
-## Quickstart
+## Quickstart (30 seconds)
 
-### Option A — Local `stdio` via `npx`
+### Option A — Zero-Install Remote Streamable HTTP (`https://api.intelliacore.fr/mcp`)
 
-```json
-{
-  "mcpServers": {
-    "intelliacore-afip": {
-      "command": "npx",
-      "args": ["-y", "@intelliacore/mcp-afip"],
-      "env": {
-        "AFIP_API_KEY": "afip_your_key_optional_for_public_tools",
-        "AFIP_API_URL": "https://api.intelliacore.fr"
-      }
-    }
-  }
-}
+**Claude Code (1 command):**
+```bash
+claude mcp add --transport http intelliacore https://api.intelliacore.fr/mcp
 ```
 
-### Option B — Zero-Install Remote Streamable HTTP (`https://api.intelliacore.fr/mcp`)
-
+**Cursor / VS Code / Windsurf (`mcp.json`):**
 ```json
 {
   "mcpServers": {
@@ -67,3 +56,33 @@ Official [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server 
   }
 }
 ```
+
+### Option B — Local `stdio` from GitHub
+
+```bash
+git clone https://github.com/HamzaQai/intelliacore-mcp-afip.git
+cd intelliacore-mcp-afip && npm ci && npm run build
+```
+
+```json
+{
+  "mcpServers": {
+    "intelliacore-afip": {
+      "command": "node",
+      "args": ["/path/to/intelliacore-mcp-afip/dist/index.js"],
+      "env": {
+        "AFIP_API_KEY": "afip_your_key_optional_for_public_tools",
+        "AFIP_API_URL": "https://api.intelliacore.fr"
+      }
+    }
+  }
+}
+```
+
+## Get an API Key or Run One-Time Checks
+
+- **Free Sandbox API Key (500 checks/month, no credit card)**: [intelliacore.fr/en/offer/#abonnement-direct](https://intelliacore.fr/en/offer/#abonnement-direct)
+- **Prepaid Credit Packs (no subscription — €29 / €99 / €299)**: [intelliacore.fr/en/offer/](https://intelliacore.fr/en/offer/)
+- **RapidAPI Hub**: [rapidapi.com/Hamzaqai/api/intelliacore-fraud-intelligence-api2](https://rapidapi.com/Hamzaqai/api/intelliacore-fraud-intelligence-api2)
+- **No-Code One-Time Reports (€9–€29)**: [Supplier & Invoice Check (€19)](https://intelliacore.fr/en/products/supplier-rib-compliance/) · [Brand Watch (€29)](https://intelliacore.fr/en/products/brand-phishing-monitoring/) · [Merchant Audit (€9)](https://intelliacore.fr/en/products/merchant-website-trust-audit/)
+- **Check Coverage & Data Licences**: [intelliacore.fr/en/coverage/](https://intelliacore.fr/en/coverage/) · [intelliacore.fr/en/data-sources/](https://intelliacore.fr/en/data-sources/)
