@@ -1,43 +1,26 @@
 {
-  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
-  "name": "io.github.hamzaqai/intelliacore-afip",
-  "description": "Worldwide fraud intelligence: check any website, link, crypto wallet, brand or supplier before you trust it. 12 MCP tools for Threat Check API, Brand Watch, and zero-storage Supplier & Invoice Check, separating proven findings from reported sightings.",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.HamzaQai/intelliacore-afip",
+  "title": "Intelliacore Fraud Intelligence",
+  "description": "Fraud intelligence: check websites, URLs, crypto wallets, brand lookalikes, and IBAN/PDF invoices.",
+  "websiteUrl": "https://intelliacore.fr/en/",
   "repository": {
     "url": "https://github.com/HamzaQai/intelliacore-mcp-afip",
     "source": "github"
   },
   "version": "1.3.0",
-  "packages": [
-    {
-      "registryType": "npm",
-      "registryBaseUrl": "https://registry.npmjs.org",
-      "identifier": "@intelliacore/mcp-afip",
-      "version": "1.3.0",
-      "transport": {
-        "type": "stdio"
-      },
-      "environmentVariables": [
-        {
-          "name": "AFIP_API_KEY",
-          "description": "Optional for public forensics/explorer tools; required for commercial screening & intelligence tools. Get a free Sandbox key at https://intelliacore.fr/en/offer/",
-          "isRequired": false,
-          "format": "string",
-          "isSecret": true
-        },
-        {
-          "name": "AFIP_API_URL",
-          "description": "Optional AFIP API base URL (defaults to https://api.intelliacore.fr)",
-          "isRequired": false,
-          "format": "string",
-          "isSecret": false
-        }
-      ]
-    }
-  ],
   "remotes": [
     {
       "type": "streamable-http",
-      "url": "https://api.intelliacore.fr/mcp"
+      "url": "https://api.intelliacore.fr/mcp",
+      "headers": [
+        {
+          "name": "X-API-Key",
+          "description": "Optional for public forensics/explorer tools; free Sandbox key (500 checks/mo) at https://intelliacore.fr/en/offer/",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
     }
   ]
 }
