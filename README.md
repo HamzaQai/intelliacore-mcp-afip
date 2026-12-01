@@ -2,7 +2,9 @@
 
 **Worldwide fraud intelligence: check any website, link, crypto wallet, brand or supplier before you trust it.**
 
-Official [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server for **Intelliacore** (`https://intelliacore.fr/en/` · `https://api.intelliacore.fr`) — equipping Claude Desktop, Cursor, Windsurf, OpenAI Agents, Antigravity, LangGraph, and autonomous x402 agents with **12 fraud-intelligence tools** across **Threat Check API**, **Brand Watch**, and **Supplier & Invoice Check**.
+Listed in the **[Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=intelliacore)** (`io.github.HamzaQai/intelliacore-afip`) — official [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server for **Intelliacore** (`https://intelliacore.fr/en/` · `https://api.intelliacore.fr`) equipping Claude Desktop, Claude Code, Cursor, VS Code, GitHub Copilot, Windsurf, OpenAI Agents, and LangGraph with **12 fraud-intelligence tools** across **Threat Check API**, **Brand Watch**, and **Supplier & Invoice Check**.
+
+- **Ready-to-paste prompts**: see [`RECIPES.md`](./RECIPES.md) (pre-wire IBAN/EML BEC check, brand lookalike scan, crypto 7-chain + OFAC screening).
 
 ## Why Intelliacore
 
