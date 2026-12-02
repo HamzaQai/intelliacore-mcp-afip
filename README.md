@@ -1,10 +1,20 @@
 # `@intelliacore/mcp-afip` (`v1.3.0`)
 
+[![@intelliacore/mcp-afip MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/HamzaQai/intelliacore-mcp-afip/badges/card.svg)](https://glama.ai/mcp/servers/HamzaQai/intelliacore-mcp-afip)
+[![Intelliacore Fraud Intelligence MCP connector – tool definition quality and endpoint health on Glama](https://glama.ai/mcp/connectors/io.github.HamzaQai/intelliacore-afip/badges/score.svg)](https://glama.ai/mcp/connectors/io.github.HamzaQai/intelliacore-afip)
+
 **Worldwide fraud intelligence: check any website, link, crypto wallet, brand or supplier before you trust it.**
 
-Listed in the **[Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=intelliacore)** (`io.github.HamzaQai/intelliacore-afip`) — official [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server for **Intelliacore** (`https://intelliacore.fr/en/` · `https://api.intelliacore.fr`) equipping Claude Desktop, Claude Code, Cursor, VS Code, GitHub Copilot, Windsurf, OpenAI Agents, and LangGraph with **12 fraud-intelligence tools** across **Threat Check API**, **Brand Watch**, and **Supplier & Invoice Check**.
+Published on **[npm](https://www.npmjs.com/package/@intelliacore/mcp-afip)** (`npx -y @intelliacore/mcp-afip`) and listed in the **[Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=intelliacore)** (`io.github.HamzaQai/intelliacore-afip`) — official [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server for **Intelliacore** (`https://intelliacore.fr/en/` · `https://api.intelliacore.fr`) equipping Claude Desktop, Claude Code, Cursor, VS Code, GitHub Copilot, Windsurf, OpenAI Agents, and LangGraph with **12 fraud-intelligence tools** across **Threat Check API**, **Brand Watch**, and **Supplier & Invoice Check**.
 
 - **Ready-to-paste prompts**: see [`RECIPES.md`](./RECIPES.md) (pre-wire IBAN/EML BEC check, brand lookalike scan, crypto 7-chain + OFAC screening).
+
+## Try Online & Quality Score (Glama)
+
+You can inspect and test **Intelliacore Fraud Intelligence** directly in your browser before installing it:
+
+- **Glama MCP Server Listing**: [glama.ai/mcp/servers/HamzaQai/intelliacore-mcp-afip](https://glama.ai/mcp/servers/HamzaQai/intelliacore-mcp-afip) — browse all 12 tools, inspect the license & quality score, and test the server online using [Glama MCP Inspector](https://glama.ai/mcp/inspector).
+- **Glama Remote MCP Connector**: [glama.ai/mcp/connectors/io.github.HamzaQai/intelliacore-afip](https://glama.ai/mcp/connectors/io.github.HamzaQai/intelliacore-afip) — live Streamable HTTP endpoint health (`https://api.intelliacore.fr/mcp`) and one-click client install.
 
 ## Why Intelliacore
 
