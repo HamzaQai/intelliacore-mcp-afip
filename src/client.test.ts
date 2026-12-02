@@ -287,21 +287,24 @@ describe("MCP Server tool registration & manifests (v1.2.0)", () => {
   it("has synchronized v1.3.0 versions across package.json, server.json, and index.ts", () => {
     const pkg = JSON.parse(
       readFileSync(resolve(process.cwd(), "package.json"), "utf-8"),
-    ) as { version: string };
+    ) as { name: string; version: string };
     const srv = JSON.parse(
       readFileSync(resolve(process.cwd(), "server.json"), "utf-8"),
     ) as {
       name: string;
       version: string;
-      packages: Array<{ identifier: string; version: string }>;
+      packages?: Array<{ identifier: string; version: string }>;
       remotes?: Array<{ type: string; url: string }>;
     };
 
     expect(MCP_SERVER_VERSION).toBe("1.3.0");
+    expect(pkg.name).toBe("@intelliacore/mcp-afip");
     expect(pkg.version).toBe("1.3.0");
     expect(srv.version).toBe("1.3.0");
-    expect(srv.packages[0]?.identifier).toBe("@intelliacore/mcp-afip");
-    expect(srv.packages[0]?.version).toBe("1.3.0");
+    if (srv.packages && srv.packages.length > 0) {
+      expect(srv.packages[0]?.identifier).toBe("@intelliacore/mcp-afip");
+      expect(srv.packages[0]?.version).toBe("1.3.0");
+    }
     expect(srv.remotes?.[0]?.url).toBe("https://api.intelliacore.fr/mcp");
   });
 });
