@@ -98,4 +98,4 @@ cd intelliacore-mcp-afip && npm ci && npm run build
 - **RapidAPI Hub**: [rapidapi.com/Hamzaqai/api/intelliacore-fraud-intelligence-api2](https://rapidapi.com/Hamzaqai/api/intelliacore-fraud-intelligence-api2)
 - **No-Code One-Time Reports (€9–€29)**: [Supplier & Invoice Check (€19)](https://intelliacore.fr/en/products/supplier-rib-compliance/) · [Brand Watch (€29)](https://intelliacore.fr/en/products/brand-phishing-monitoring/) · [Merchant Audit (€9)](https://intelliacore.fr/en/products/merchant-website-trust-audit/)
 - **Check Coverage & Data Licences**: [intelliacore.fr/en/coverage/](https://intelliacore.fr/en/coverage/) · [intelliacore.fr/en/data-sources/](https://intelliacore.fr/en/data-sources/)
-- **Browser Extension (Chrome & Edge MV3, zero tracking)**: [Intelliacore Guardian v2.0](https://intelliacore.fr/downloads/intelliacore-guardian-mv3.zip)
+- **Browser Extension (Chrome & Edge MV3, zero tracking)**: [Intelliacore Guardian v2.0 (Chrome Web Store)](https://chromewebstore.google.com/detail/dndekfddancdmcedkkaggdpcnlkaicop)
