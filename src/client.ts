@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 export type IdentifierType =
   | "auto"
   | "bank_account"
@@ -79,8 +81,33 @@ export interface ScreeningFeedbackResponse {
 export interface DocumentInspectRequest {
   text_content?: string;
   pdf_base64?: string;
+  xml_base64?: string;
   filename?: string;
   stated_supplier_or_bank?: string;
+}
+
+export interface InvoiceInspectApiRequest {
+  pdf_base64?: string;
+  xml_base64?: string;
+  stated_supplier_or_bank?: string;
+  language?: "fr" | "en";
+  idempotency_key?: string;
+}
+
+export interface InvoiceBatchInspectRequest {
+  zip_base64: string;
+  language?: "fr" | "en";
+  idempotency_key?: string;
+}
+
+export interface RibChangeCompareRequest {
+  new_file_base64: string;
+  new_filename?: string;
+  previous_file_base64?: string;
+  previous_filename?: string;
+  previous_iban?: string;
+  language?: "fr" | "en";
+  idempotency_key?: string;
 }
 
 export interface EmailEmlInspectRequest {
@@ -158,8 +185,48 @@ export class AfipApiError extends Error {
 }
 
 export const DEFAULT_AFIP_API_URL = "https://api.intelliacore.fr";
-const DEFAULT_TIMEOUT_MS = 20_000;
-const USER_AGENT = "@intelliacore/mcp-afip/1.2.0";
+export const DEFAULT_TIMEOUT_MS = 20_000;
+export const DOCUMENT_TIMEOUT_MS = 35_000;
+export const BATCH_TIMEOUT_MS = 65_000;
+const USER_AGENT = "@intelliacore/mcp-afip/1.4.0";
+const MAX_PDF_BASE64_CHARS = 14_200_000;
+const MAX_XML_BASE64_CHARS = 2_800_000;
+const MAX_ZIP_BASE64_CHARS = 35_000_000;
+const MAX_ZIP_DECODED_BYTES = 25 * 1024 * 1024;
+const MAX_RIB_FILE_BASE64_CHARS = 8_200_000;
+const MAX_RIB_FILE_DECODED_BYTES = 6_000_000;
+
+function decodeBase64Bounded(
+  b64: string,
+  maxChars: number,
+  maxDecodedBytes: number,
+  label: string,
+): Uint8Array {
+  const cleaned = b64.replace(/\s+/g, "");
+  if (!cleaned) {
+    throw new AfipApiError(422, `Parameter '${label}' must be a non-empty base64 string.`);
+  }
+  if (cleaned.length > maxChars) {
+    throw new AfipApiError(
+      413,
+      `Parameter '${label}' exceeds maximum allowed base64 size (${maxChars} chars).`,
+    );
+  }
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(cleaned) || cleaned.length % 4 !== 0) {
+    throw new AfipApiError(422, `Parameter '${label}' is not valid base64.`);
+  }
+  const buf = Buffer.from(cleaned, "base64");
+  if (buf.length === 0) {
+    throw new AfipApiError(422, `Decoded '${label}' is empty.`);
+  }
+  if (buf.length > maxDecodedBytes) {
+    throw new AfipApiError(
+      413,
+      `Decoded '${label}' exceeds maximum allowed size (${maxDecodedBytes} bytes).`,
+    );
+  }
+  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+}
 
 function extractHostname(urlOrDomain: string): string {
   const trimmed = urlOrDomain.trim();
@@ -178,6 +245,7 @@ export class AfipClient {
   private readonly xPayment: string;
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
+  private readonly hasCustomTimeout: boolean;
   private readonly fetchImpl: typeof fetch;
 
   constructor(config: AfipClientConfig = {}) {
@@ -185,8 +253,34 @@ export class AfipClient {
     this.xPayment = (config.xPayment ?? "").trim();
     const rawUrl = (config.apiUrl ?? DEFAULT_AFIP_API_URL).trim();
     this.baseUrl = (rawUrl || DEFAULT_AFIP_API_URL).replace(/\/+$/, "");
+    this.hasCustomTimeout = config.timeoutMs !== undefined;
     this.timeoutMs = config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.fetchImpl = config.fetchImpl ?? fetch;
+  }
+
+  private async requestWithTimeout<TResponse>(
+    url: string,
+    init: Omit<RequestInit, "signal">,
+    defaultTimeoutMs?: number,
+  ): Promise<TResponse> {
+    const effectiveTimeoutMs = this.hasCustomTimeout
+      ? this.timeoutMs
+      : (defaultTimeoutMs ?? this.timeoutMs);
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      controller.abort(
+        new DOMException(
+          `Request timed out after ${effectiveTimeoutMs} ms`,
+          "TimeoutError",
+        ),
+      );
+    }, effectiveTimeoutMs);
+    try {
+      const response = await this.fetchImpl(url, { ...init, signal: controller.signal });
+      return await this.handleResponse<TResponse>(response);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   get hasCommercialCredentials(): boolean {
@@ -202,7 +296,10 @@ export class AfipClient {
     }
   }
 
-  private buildHeaders(includeJsonBody = false): Record<string, string> {
+  private buildHeaders(
+    includeJsonBody = false,
+    extraHeaders?: Record<string, string>,
+  ): Record<string, string> {
     const headers: Record<string, string> = {
       Accept: "application/json",
       "User-Agent": USER_AGENT,
@@ -215,6 +312,9 @@ export class AfipClient {
     }
     if (this.xPayment) {
       headers["X-PAYMENT"] = this.xPayment;
+    }
+    if (extraHeaders) {
+      Object.assign(headers, extraHeaders);
     }
     return headers;
   }
@@ -242,6 +342,12 @@ export class AfipClient {
       } catch {
         // Ignore non-JSON error bodies and keep statusText
       }
+      if (response.status === 429) {
+        const retryAfter = response.headers.get("retry-after");
+        if (retryAfter && !detail.toLowerCase().includes("retry")) {
+          detail = `${detail} (Retry-After: ${retryAfter}s)`;
+        }
+      }
       throw new AfipApiError(response.status, detail);
     }
 
@@ -250,36 +356,70 @@ export class AfipClient {
 
   private async getJson<TResponse>(
     path: string,
-    options: { requireAuth?: boolean; toolLabel?: string } = {},
+    options: { requireAuth?: boolean; toolLabel?: string; timeoutMs?: number } = {},
   ): Promise<TResponse> {
     if (options.requireAuth) {
       this.ensureCommercialAuth(options.toolLabel ?? path);
     }
     const url = `${this.baseUrl}${path}`;
-    const response = await this.fetchImpl(url, {
-      method: "GET",
-      headers: this.buildHeaders(false),
-      signal: AbortSignal.timeout(this.timeoutMs),
-    });
-    return this.handleResponse<TResponse>(response);
+    return this.requestWithTimeout<TResponse>(
+      url,
+      {
+        method: "GET",
+        headers: this.buildHeaders(false),
+      },
+      options.timeoutMs,
+    );
   }
 
   private async postJson<TResponse>(
     path: string,
     body: unknown,
-    options: { requireAuth?: boolean; toolLabel?: string } = {},
+    options: {
+      requireAuth?: boolean;
+      toolLabel?: string;
+      extraHeaders?: Record<string, string>;
+      timeoutMs?: number;
+    } = {},
   ): Promise<TResponse> {
     if (options.requireAuth) {
       this.ensureCommercialAuth(options.toolLabel ?? path);
     }
     const url = `${this.baseUrl}${path}`;
-    const response = await this.fetchImpl(url, {
-      method: "POST",
-      headers: this.buildHeaders(true),
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(this.timeoutMs),
-    });
-    return this.handleResponse<TResponse>(response);
+    return this.requestWithTimeout<TResponse>(
+      url,
+      {
+        method: "POST",
+        headers: this.buildHeaders(true, options.extraHeaders),
+        body: JSON.stringify(body),
+      },
+      options.timeoutMs,
+    );
+  }
+
+  private async postFormData<TResponse>(
+    path: string,
+    form: FormData,
+    options: {
+      requireAuth?: boolean;
+      toolLabel?: string;
+      extraHeaders?: Record<string, string>;
+      timeoutMs?: number;
+    } = {},
+  ): Promise<TResponse> {
+    if (options.requireAuth) {
+      this.ensureCommercialAuth(options.toolLabel ?? path);
+    }
+    const url = `${this.baseUrl}${path}`;
+    return this.requestWithTimeout<TResponse>(
+      url,
+      {
+        method: "POST",
+        headers: this.buildHeaders(false, options.extraHeaders),
+        body: form,
+      },
+      options.timeoutMs,
+    );
   }
 
   // 1. afip_screen_identifier
@@ -463,6 +603,144 @@ export class AfipClient {
       "/api/v1/acquisition/mutualize",
       request,
       { requireAuth: true, toolLabel: "afip_mutualize_signal" },
+    );
+  }
+
+  // 13. afip_catalog_and_pricing (GET /api/v1/catalog — public)
+  async getCatalogAndPricing(): Promise<Record<string, unknown>> {
+    return this.getJson<Record<string, unknown>>("/api/v1/catalog", {
+      requireAuth: false,
+    });
+  }
+
+  // 14. afip_inspect_invoice (POST /api/v1/documents/invoice/inspect)
+  async inspectInvoice(
+    request: InvoiceInspectApiRequest,
+  ): Promise<Record<string, unknown>> {
+    const pdf = request.pdf_base64?.trim();
+    const xml = request.xml_base64?.trim();
+    if (!pdf && !xml) {
+      throw new AfipApiError(
+        422,
+        "Provide at least one of 'pdf_base64' or 'xml_base64'.",
+      );
+    }
+    if (pdf && pdf.length > MAX_PDF_BASE64_CHARS) {
+      throw new AfipApiError(
+        413,
+        `Parameter 'pdf_base64' exceeds maximum allowed size (${MAX_PDF_BASE64_CHARS} chars).`,
+      );
+    }
+    if (xml && xml.length > MAX_XML_BASE64_CHARS) {
+      throw new AfipApiError(
+        413,
+        `Parameter 'xml_base64' exceeds maximum allowed size (${MAX_XML_BASE64_CHARS} chars).`,
+      );
+    }
+    const idempotencyKey = request.idempotency_key?.trim() || randomUUID();
+    return this.postJson<Record<string, unknown>>(
+      "/api/v1/documents/invoice/inspect",
+      {
+        ...(pdf ? { pdf_base64: pdf } : {}),
+        ...(xml ? { xml_base64: xml } : {}),
+        ...(request.stated_supplier_or_bank
+          ? { stated_supplier_or_bank: request.stated_supplier_or_bank.trim() }
+          : {}),
+        language: request.language ?? "en",
+      },
+      {
+        requireAuth: true,
+        toolLabel: "afip_inspect_invoice",
+        extraHeaders: { "Idempotency-Key": idempotencyKey },
+        timeoutMs: DOCUMENT_TIMEOUT_MS,
+      },
+    );
+  }
+
+  // 15. afip_inspect_invoice_batch (POST /api/v1/documents/lot/inspect)
+  async inspectInvoiceBatch(
+    request: InvoiceBatchInspectRequest,
+  ): Promise<Record<string, unknown>> {
+    const bytes = decodeBase64Bounded(
+      request.zip_base64,
+      MAX_ZIP_BASE64_CHARS,
+      MAX_ZIP_DECODED_BYTES,
+      "zip_base64",
+    );
+    const form = new FormData();
+    form.append(
+      "archive",
+      new Blob([bytes as BlobPart], { type: "application/zip" }),
+      "batch.zip",
+    );
+    form.append("language", request.language ?? "en");
+    const idempotencyKey = request.idempotency_key?.trim() || randomUUID();
+    return this.postFormData<Record<string, unknown>>(
+      "/api/v1/documents/lot/inspect",
+      form,
+      {
+        requireAuth: true,
+        toolLabel: "afip_inspect_invoice_batch",
+        extraHeaders: { "Idempotency-Key": idempotencyKey },
+        timeoutMs: BATCH_TIMEOUT_MS,
+      },
+    );
+  }
+
+  // 16. afip_compare_rib_change (POST /api/v1/documents/rib-change/compare)
+  async compareRibChange(
+    request: RibChangeCompareRequest,
+  ): Promise<Record<string, unknown>> {
+    const newBytes = decodeBase64Bounded(
+      request.new_file_base64,
+      MAX_RIB_FILE_BASE64_CHARS,
+      MAX_RIB_FILE_DECODED_BYTES,
+      "new_file_base64",
+    );
+    const prevB64 = request.previous_file_base64?.trim();
+    const prevIban = request.previous_iban?.trim();
+    if (!prevB64 && !prevIban) {
+      throw new AfipApiError(
+        422,
+        "Provide either 'previous_file_base64' or 'previous_iban'.",
+      );
+    }
+    const form = new FormData();
+    const newName = (request.new_filename || "new_document.pdf").trim() || "new_document.pdf";
+    form.append(
+      "new_file",
+      new Blob([newBytes as BlobPart], { type: "application/octet-stream" }),
+      newName,
+    );
+    if (prevB64) {
+      const prevBytes = decodeBase64Bounded(
+        prevB64,
+        MAX_RIB_FILE_BASE64_CHARS,
+        MAX_RIB_FILE_DECODED_BYTES,
+        "previous_file_base64",
+      );
+      const prevName =
+        (request.previous_filename || "previous_document.pdf").trim() ||
+        "previous_document.pdf";
+      form.append(
+        "previous_file",
+        new Blob([prevBytes as BlobPart], { type: "application/octet-stream" }),
+        prevName,
+      );
+    } else if (prevIban) {
+      form.append("previous_iban", prevIban);
+    }
+    form.append("language", request.language ?? "en");
+    const idempotencyKey = request.idempotency_key?.trim() || randomUUID();
+    return this.postFormData<Record<string, unknown>>(
+      "/api/v1/documents/rib-change/compare",
+      form,
+      {
+        requireAuth: true,
+        toolLabel: "afip_compare_rib_change",
+        extraHeaders: { "Idempotency-Key": idempotencyKey },
+        timeoutMs: DOCUMENT_TIMEOUT_MS,
+      },
     );
   }
 

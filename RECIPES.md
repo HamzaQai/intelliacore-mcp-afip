@@ -1,10 +1,10 @@
 # Intelliacore MCP — Copy-Paste Recipes (Claude, Cursor, VS Code, Windsurf)
 
-These recipes work over **Remote Streamable HTTP** (`https://api.intelliacore.fr/mcp` — **9 native tools**, listed in the [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=intelliacore) as `io.github.HamzaQai/intelliacore-afip`) or via local `stdio` (`npx -y @intelliacore/mcp-afip` — **12 tools**, including `afip_copilot_takedown_brief`, `afip_screen_batch`, and `afip_threat_explorer`).
+These recipes work over **Remote Streamable HTTP** (`https://api.intelliacore.fr/mcp` — **12 native tools**, listed in the [Official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=intelliacore) as `io.github.HamzaQai/intelliacore-afip`) or via local `stdio` (`npx -y @intelliacore/mcp-afip` — **16 tools**, adding `afip_screen_batch`, `afip_threat_explorer`, `afip_copilot_takedown_brief`, and `afip_mutualize_signal`).
 
 - **4 keyless remote tools (zero API key)**: `afip_catalog_and_pricing`, `afip_inspect_rib_or_invoice`, `afip_inspect_email_eml`, `afip_inspect_sms_whatsapp`.
 - **Free Sandbox API key (500 checks/month, no credit card)**: https://intelliacore.fr/en/offer/#abonnement-direct
-- **Prepaid Credit Packs (€29 / €99 / €299, no subscription)**: https://intelliacore.fr/en/offer/
+- **Prepaid Credit Packs (€29 / €99 / €299, no subscription, 365-day validity)**: https://intelliacore.fr/en/offer/
 
 ---
 
@@ -27,7 +27,21 @@ Use the zero-code **Supplier & Invoice Check (€19 EUR one-time)**: https://int
 
 ---
 
-## Recipe 2 — Brand Impersonation & Lookalike Domain Scan
+## Recipe 2 — Factur-X / UBL Invoice Inspection, 50-Invoice ZIP Batch & Bank-Details-Change Comparison (Document API v1)
+
+**Prompt in Claude / Cursor (Remote HTTP or local `stdio`, requires `AFIP_API_KEY`):**
+> 1. Run `afip_inspect_invoice` (15 credits, idempotent) on this base64 PDF or Factur-X/UBL XML invoice to verify XML vs visible PDF consistency, arithmetic totals, IBAN/BIC alignment, and PDF structure signals.
+> 2. When a supplier requests a bank change, run `afip_compare_rib_change` (20 credits, idempotent) comparing the new PDF/XML against our previous reference invoice or IBAN and output the two-validator callback checklist.
+> 3. Before a monthly payment run, pass a base64 ZIP of up to 50 PDF/XML invoices to `afip_inspect_invoice_batch` (10 credits/file) to catch cross-invoice IBAN swaps and duplicate contradictions.
+
+**Prefer zero-code browser tools or one-time A4 reports?**
+- **Free zero-upload browser reader**: [Factur-X / ZUGFeRD / UBL Reader](https://intelliacore.fr/en/tools/factur-x-reader/)
+- **Bank Details Change Double Check (€29 EUR)**: https://intelliacore.fr/en/products/rib-change-double-check/
+- **Invoice Batch Analysis — up to 50 PDF/XML (€39 / €99 EUR)**: https://intelliacore.fr/en/products/invoice-batch-analysis/
+
+---
+
+## Recipe 3 — Brand Impersonation & Lookalike Domain Scan
 
 **Prompt in Claude / Cursor (requires free Sandbox key, prepaid pack, or `x402`):**
 > Run `afip_brand_impersonation_scan` for brand `acme-pay` excluding official domain `acmepay.com`. List every matched third-party lookalike domain separated by **proven** vs **reported**, with exact source origin and observation date. *(If connected via local `stdio` `npx -y @intelliacore/mcp-afip`, you can also draft a factual ICANN / EU DSA registrar notice with `afip_copilot_takedown_brief` for human legal review.)*
@@ -37,7 +51,7 @@ Use **Brand Watch (€29 EUR one-time)**: https://intelliacore.fr/en/products/br
 
 ---
 
-## Recipe 3 — Pre-Transfer Crypto Wallet Screening (7 Chains Format · 5 Chains OFAC SDN · Live Public RPC on BTC/ETH/TRX/SOL/TON)
+## Recipe 4 — Pre-Transfer Crypto Wallet Screening (7 Chains Format · 5 Chains OFAC SDN · Live Public RPC on BTC/ETH/TRX/SOL/TON)
 
 **Prompt in Claude / Cursor (requires free Sandbox key, prepaid pack, or `x402`):**
 > Call `afip_screen_identifier` and `afip_crypto_wallet_intel` on wallet `0x098B716B8Aaf21512996dC57EB0615e2383E2f96` (public US Treasury OFAC SDN address). Tell me:

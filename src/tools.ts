@@ -15,6 +15,10 @@ export const AFIP_TOOL_NAMES = [
   "afip_threat_explorer",
   "afip_copilot_takedown_brief",
   "afip_mutualize_signal",
+  "afip_catalog_and_pricing",
+  "afip_inspect_invoice",
+  "afip_inspect_invoice_batch",
+  "afip_compare_rib_change",
 ] as const;
 
 const identifierTypeSchema = z.enum([
@@ -148,9 +152,14 @@ export function registerAfipTools(
         .describe("Extracted text from the bank-change notice, email, or supplier invoice"),
       pdf_base64: z
         .string()
-        .max(6_000_000)
+        .max(8_500_000)
         .optional()
         .describe("Optional base64-encoded PDF document for binary metadata & %%EOF revision inspection"),
+      xml_base64: z
+        .string()
+        .max(2_800_000)
+        .optional()
+        .describe("Optional base64-encoded Factur-X/CII or UBL XML invoice"),
       filename: z
         .string()
         .max(180)
@@ -164,15 +173,15 @@ export function registerAfipTools(
           "Optional expected bank or supplier name to cross-check against the IBAN bank directory where covered",
         ),
     },
-    async ({ text_content, pdf_base64, filename, stated_supplier_or_bank }) => {
+    async ({ text_content, pdf_base64, xml_base64, filename, stated_supplier_or_bank }) => {
       try {
-        if (!text_content.trim() && !pdf_base64) {
+        if (!text_content.trim() && !pdf_base64 && !xml_base64) {
           return {
             isError: true as const,
             content: [
               {
                 type: "text" as const,
-                text: "Provide either 'text_content' or 'pdf_base64' to inspect a supplier invoice or bank notice.",
+                text: "Provide 'text_content', 'pdf_base64', or 'xml_base64' to inspect a supplier invoice or bank notice.",
               },
             ],
           };
@@ -180,6 +189,7 @@ export function registerAfipTools(
         const result = await getClient().inspectRibOrInvoice({
           text_content,
           ...(pdf_base64 ? { pdf_base64 } : {}),
+          ...(xml_base64 ? { xml_base64 } : {}),
           ...(filename ? { filename } : {}),
           ...(stated_supplier_or_bank ? { stated_supplier_or_bank } : {}),
         });
@@ -484,6 +494,175 @@ export function registerAfipTools(
           contributor_sector,
           evidence_summary,
           gdpr_lawful_basis_ack,
+        });
+        return formatSuccessResult(result);
+      } catch (err) {
+        return formatErrorResult(err);
+      }
+    },
+  );
+
+  // 13. afip_catalog_and_pricing
+  server.tool(
+    "afip_catalog_and_pricing",
+    "Return Intelliacore's public machine-readable catalog of products, credit packs, API credit costs, and endpoints. Works without AFIP_API_KEY (0 credits).",
+    {},
+    async () => {
+      try {
+        const result = await getClient().getCatalogAndPricing();
+        return formatSuccessResult(result);
+      } catch (err) {
+        return formatErrorResult(err);
+      }
+    },
+  );
+
+  // 14. afip_inspect_invoice
+  server.tool(
+    "afip_inspect_invoice",
+    "Authenticated zero-storage Document & Invoice Check in RAM (PDF <= 10 MiB decoded and/or Factur-X/CII/UBL XML <= 2 MB decoded). Checks IBAN/BIC alignment, embedded XML vs visible PDF consistency, arithmetic totals, and PDF structure (15 credits, idempotent). Requires AFIP_API_KEY.",
+    {
+      pdf_base64: z
+        .string()
+        .max(14_200_000)
+        .optional()
+        .describe("Optional base64-encoded PDF invoice (<= 10 MiB decoded)"),
+      xml_base64: z
+        .string()
+        .max(2_800_000)
+        .optional()
+        .describe("Optional base64-encoded Factur-X/CII or UBL XML invoice (<= 2 MB decoded)"),
+      stated_supplier_or_bank: z
+        .string()
+        .max(140)
+        .optional()
+        .describe("Optional expected supplier or bank name"),
+      language: z
+        .enum(["fr", "en"])
+        .optional()
+        .default("en")
+        .describe("Response language for signal titles ('en' or 'fr')"),
+      idempotency_key: z
+        .string()
+        .min(1)
+        .max(128)
+        .optional()
+        .describe("Optional idempotency key (auto-generated UUID v4 if omitted)"),
+    },
+    async ({ pdf_base64, xml_base64, stated_supplier_or_bank, language, idempotency_key }) => {
+      try {
+        const result = await getClient().inspectInvoice({
+          ...(pdf_base64 ? { pdf_base64 } : {}),
+          ...(xml_base64 ? { xml_base64 } : {}),
+          ...(stated_supplier_or_bank ? { stated_supplier_or_bank } : {}),
+          language,
+          ...(idempotency_key ? { idempotency_key } : {}),
+        });
+        return formatSuccessResult(result);
+      } catch (err) {
+        return formatErrorResult(err);
+      }
+    },
+  );
+
+  // 15. afip_inspect_invoice_batch
+  server.tool(
+    "afip_inspect_invoice_batch",
+    "Authenticated zero-storage ZIP batch invoice inspection in RAM (up to 50 PDF/XML invoices, <= 25 MiB ZIP). Detects per-file anomalies plus cross-invoice IBAN/entity/duplicate contradictions (10 credits per analyzed file, idempotent). Requires AFIP_API_KEY.",
+    {
+      zip_base64: z
+        .string()
+        .min(4)
+        .max(35_000_000)
+        .describe("Base64-encoded ZIP archive containing up to 50 PDF/XML invoices (<= 25 MiB decoded)"),
+      language: z
+        .enum(["fr", "en"])
+        .optional()
+        .default("en")
+        .describe("Response language for signal titles ('en' or 'fr')"),
+      idempotency_key: z
+        .string()
+        .min(1)
+        .max(128)
+        .optional()
+        .describe("Optional idempotency key (auto-generated UUID v4 if omitted)"),
+    },
+    async ({ zip_base64, language, idempotency_key }) => {
+      try {
+        const result = await getClient().inspectInvoiceBatch({
+          zip_base64,
+          language,
+          ...(idempotency_key ? { idempotency_key } : {}),
+        });
+        return formatSuccessResult(result);
+      } catch (err) {
+        return formatErrorResult(err);
+      }
+    },
+  );
+
+  // 16. afip_compare_rib_change
+  server.tool(
+    "afip_compare_rib_change",
+    "Authenticated zero-storage bank-details-change comparison in RAM: compares a new PDF/XML invoice or bank notice against a previous reference document or previous IBAN, returning structured diff and two-validator callback checklist (20 credits, idempotent). Requires AFIP_API_KEY.",
+    {
+      new_file_base64: z
+        .string()
+        .min(4)
+        .max(8_200_000)
+        .describe("Base64-encoded new PDF or Factur-X/UBL XML document (<= 6 MB decoded)"),
+      new_filename: z
+        .string()
+        .max(180)
+        .optional()
+        .default("new_document.pdf")
+        .describe("Optional label/filename for the new document"),
+      previous_file_base64: z
+        .string()
+        .max(8_200_000)
+        .optional()
+        .describe("Optional base64-encoded previous reference PDF/XML document (<= 6 MB decoded)"),
+      previous_filename: z
+        .string()
+        .max(180)
+        .optional()
+        .default("previous_document.pdf")
+        .describe("Optional label/filename for the previous document"),
+      previous_iban: z
+        .string()
+        .max(64)
+        .optional()
+        .describe("Optional previous reference IBAN (if previous_file_base64 is omitted)"),
+      language: z
+        .enum(["fr", "en"])
+        .optional()
+        .default("en")
+        .describe("Response language ('en' or 'fr')"),
+      idempotency_key: z
+        .string()
+        .min(1)
+        .max(128)
+        .optional()
+        .describe("Optional idempotency key (auto-generated UUID v4 if omitted)"),
+    },
+    async ({
+      new_file_base64,
+      new_filename,
+      previous_file_base64,
+      previous_filename,
+      previous_iban,
+      language,
+      idempotency_key,
+    }) => {
+      try {
+        const result = await getClient().compareRibChange({
+          new_file_base64,
+          new_filename,
+          ...(previous_file_base64 ? { previous_file_base64 } : {}),
+          previous_filename,
+          ...(previous_iban ? { previous_iban } : {}),
+          language,
+          ...(idempotency_key ? { idempotency_key } : {}),
         });
         return formatSuccessResult(result);
       } catch (err) {

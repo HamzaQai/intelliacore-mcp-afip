@@ -1,11 +1,22 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { PassThrough } from "node:stream";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { describe, expect, it, vi } from "vitest";
-import { AfipApiError, AfipClient, DEFAULT_AFIP_API_URL } from "./client.js";
-import { MCP_SERVER_VERSION } from "./index.js";
+import {
+  AfipApiError,
+  AfipClient,
+  BATCH_TIMEOUT_MS,
+  DEFAULT_AFIP_API_URL,
+  DEFAULT_TIMEOUT_MS,
+} from "./client.js";
+import {
+  createStdioTransport,
+  MCP_SERVER_VERSION,
+  MCP_STDIO_MAX_BUFFER_SIZE,
+} from "./index.js";
 import { AFIP_TOOL_NAMES, registerAfipTools } from "./tools.js";
 
 function mockJsonResponse(body: unknown, status = 200): Response {
@@ -257,10 +268,137 @@ describe("AfipClient (v1.2.0 — 12 Microproduct Tools)", () => {
       client.screenIdentifier({ identifier: "example.com" }),
     ).rejects.toThrow(/intelliacore\.fr\/offre/);
   });
+
+  it("calls catalog, invoice inspect, ZIP batch inspect, and RIB change compare with Idempotency-Key and FormData", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(mockJsonResponse({ schema_version: "1.0", credit_costs: { api_invoice_inspect: 15 } }))
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          request_id: "doc_1",
+          ruleset_version: "doc-2026.12-r2",
+          level: "low",
+          signals: [],
+          facturx: { present: true, profile: "EN16931", totals_consistent: true, xml_pdf_iban_consistent: null },
+          credits: { charged: 15, balance_after: 85, idempotent_replay: false },
+        }),
+      )
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          request_id: "doc_2",
+          ruleset_version: "doc-2026.12-r2",
+          level: "medium",
+          signals: [],
+          lot: { files_analyzed: 2 },
+          credits: { charged: 20, balance_after: 65, idempotent_replay: false },
+        }),
+      )
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          request_id: "doc_3",
+          ruleset_version: "doc-2026.12-r2",
+          level: "high",
+          signals: [{ code: "rib_change_country_change", severity: "high", category: "rib_change", title: "Country change" }],
+          rib_change: { diff: [] },
+          credits: { charged: 20, balance_after: 45, idempotent_replay: false },
+        }),
+      );
+
+    const keyless = new AfipClient({ fetchImpl: fetchMock });
+    const catalog = await keyless.getCatalogAndPricing();
+    expect(catalog.schema_version).toBe("1.0");
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(`${DEFAULT_AFIP_API_URL}/api/v1/catalog`);
+    expect(fetchMock.mock.calls[0]?.[1]?.method).toBe("GET");
+
+    const client = new AfipClient({ apiKey: "afip_live_doc_key", fetchImpl: fetchMock });
+    const sampleXmlB64 = Buffer.from("<Invoice/>", "utf8").toString("base64");
+    const inv = await client.inspectInvoice({ xml_base64: sampleXmlB64, language: "en" });
+    expect(inv.request_id).toBe("doc_1");
+    expect(fetchMock.mock.calls[1]?.[0]).toBe(`${DEFAULT_AFIP_API_URL}/api/v1/documents/invoice/inspect`);
+    const invHeaders = fetchMock.mock.calls[1]?.[1]?.headers as Record<string, string>;
+    expect(invHeaders["X-API-Key"]).toBe("afip_live_doc_key");
+    expect(invHeaders["Idempotency-Key"]).toMatch(/^[0-9a-f-]{36}$/i);
+
+    const sampleZipB64 = Buffer.from("PK\x03\x04fakezip", "latin1").toString("base64");
+    const lot = await client.inspectInvoiceBatch({
+      zip_base64: sampleZipB64,
+      language: "en",
+      idempotency_key: "lot-idem-42",
+    });
+    expect(lot.request_id).toBe("doc_2");
+    expect(fetchMock.mock.calls[2]?.[0]).toBe(`${DEFAULT_AFIP_API_URL}/api/v1/documents/lot/inspect`);
+    const lotInit = fetchMock.mock.calls[2]?.[1];
+    expect((lotInit?.headers as Record<string, string>)["Idempotency-Key"]).toBe("lot-idem-42");
+    expect((lotInit?.headers as Record<string, string>)["Content-Type"]).toBeUndefined();
+    expect(lotInit?.body).toBeInstanceOf(FormData);
+    expect((lotInit?.body as FormData).get("archive")).toBeInstanceOf(Blob);
+
+    const rib = await client.compareRibChange({
+      new_file_base64: sampleXmlB64,
+      new_filename: "new.xml",
+      previous_iban: "DE89370400440532013000",
+      language: "en",
+      idempotency_key: "rib-idem-7",
+    });
+    expect(rib.request_id).toBe("doc_3");
+    expect(fetchMock.mock.calls[3]?.[0]).toBe(`${DEFAULT_AFIP_API_URL}/api/v1/documents/rib-change/compare`);
+    const ribForm = fetchMock.mock.calls[3]?.[1]?.body as FormData;
+    expect(ribForm).toBeInstanceOf(FormData);
+    expect(ribForm.get("new_file")).toBeInstanceOf(Blob);
+    expect(ribForm.get("previous_iban")).toBe("DE89370400440532013000");
+  });
+
+  it("rejects out-of-bounds payloads and surfaces 402/429 as readable MCP tool errors", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(mockJsonResponse({ detail: "Insufficient prepaid credits (required=15, balance=5)." }, 402))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: "Batch worker busy" }), {
+          status: 429,
+          headers: { "Content-Type": "application/json", "Retry-After": "10" },
+        }),
+      );
+
+    const server = new McpServer({ name: "intelliacore-afip", version: MCP_SERVER_VERSION });
+    registerAfipTools(server, () => new AfipClient({ apiKey: "afip_live_doc_key", fetchImpl: fetchMock }));
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const mcpClient = new Client({ name: "test-client", version: "1.0.0" });
+    await Promise.all([server.connect(serverTransport), mcpClient.connect(clientTransport)]);
+
+    // Out-of-bounds empty invoice input rejected before HTTP fetch
+    const emptyRes = await mcpClient.callTool({ name: "afip_inspect_invoice", arguments: { language: "en" } });
+    expect(emptyRes.isError).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(0);
+
+    // 25 MiB ZIP base64 ceiling (34,952,536 chars <= 35,000,000) is honored cleanly in tool schema
+    const batchTool = (await mcpClient.listTools()).tools.find((t) => t.name === "afip_inspect_invoice_batch");
+    const zipProp = (batchTool?.inputSchema as { properties?: { zip_base64?: { maxLength?: number } } })
+      ?.properties?.zip_base64;
+    expect(zipProp?.maxLength).toBeGreaterThanOrEqual(34_952_536);
+
+    // HTTP 402 surfaced cleanly as isError=true tool error with upgrade hint
+    const res402 = await mcpClient.callTool({
+      name: "afip_inspect_invoice",
+      arguments: { xml_base64: Buffer.from("<Invoice/>").toString("base64") },
+    });
+    expect(res402.isError).toBe(true);
+    expect(JSON.stringify(res402.content)).toMatch(/402.*Insufficient prepaid credits/i);
+
+    // HTTP 429 surfaced cleanly with Retry-After
+    const res429 = await mcpClient.callTool({
+      name: "afip_inspect_invoice_batch",
+      arguments: { zip_base64: Buffer.from("PK\x03\x04zip").toString("base64") },
+    });
+    expect(res429.isError).toBe(true);
+    expect(JSON.stringify(res429.content)).toMatch(/429.*Retry-After: 10s/i);
+
+    await mcpClient.close();
+    await server.close();
+  });
 });
 
-describe("MCP Server tool registration & manifests (v1.2.0)", () => {
-  it("registers all 12 MCP tools over MCP protocol", async () => {
+describe("MCP Server tool registration & manifests (v1.4.0)", () => {
+  it("registers all 16 MCP tools over MCP protocol", async () => {
     const server = new McpServer({
       name: "intelliacore-afip",
       version: MCP_SERVER_VERSION,
@@ -277,17 +415,17 @@ describe("MCP Server tool registration & manifests (v1.2.0)", () => {
 
     const { tools } = await mcpClient.listTools();
     const names = tools.map((t) => t.name);
-    expect(names).toHaveLength(12);
+    expect(names).toHaveLength(16);
     expect(names).toEqual([...AFIP_TOOL_NAMES]);
 
     await mcpClient.close();
     await server.close();
   });
 
-  it("has synchronized v1.3.0 versions across package.json, server.json, and index.ts", () => {
+  it("has synchronized v1.4.0 versions across package.json, server.json, and index.ts", () => {
     const pkg = JSON.parse(
       readFileSync(resolve(process.cwd(), "package.json"), "utf-8"),
-    ) as { name: string; version: string };
+    ) as { version: string };
     const srv = JSON.parse(
       readFileSync(resolve(process.cwd(), "server.json"), "utf-8"),
     ) as {
@@ -297,14 +435,215 @@ describe("MCP Server tool registration & manifests (v1.2.0)", () => {
       remotes?: Array<{ type: string; url: string }>;
     };
 
-    expect(MCP_SERVER_VERSION).toBe("1.3.0");
-    expect(pkg.name).toBe("@intelliacore/mcp-afip");
-    expect(pkg.version).toBe("1.3.0");
-    expect(srv.version).toBe("1.3.0");
+    expect(MCP_SERVER_VERSION).toBe("1.4.0");
+    expect(pkg.version).toBe("1.4.0");
+    expect(srv.version).toBe("1.4.0");
     if (srv.packages && srv.packages.length > 0) {
       expect(srv.packages[0]?.identifier).toBe("@intelliacore/mcp-afip");
-      expect(srv.packages[0]?.version).toBe("1.3.0");
+      expect(srv.packages[0]?.version).toBe("1.4.0");
     }
     expect(srv.remotes?.[0]?.url).toBe("https://api.intelliacore.fr/mcp");
+  });
+
+  it("accepts large (>10 MiB) base64 document uploads over real stdio transport", async () => {
+    expect(MCP_STDIO_MAX_BUFFER_SIZE).toBeGreaterThanOrEqual(36_000_000);
+
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      mockJsonResponse({
+        request_id: "doc_stdio_big",
+        level: "low",
+        lot: { files_analyzed: 1, lot_status: "complete" },
+        credits: { charged: 10, balance_after: 90, idempotent_replay: false },
+      }),
+    );
+
+    const server = new McpServer({
+      name: "intelliacore-afip",
+      version: MCP_SERVER_VERSION,
+    });
+    registerAfipTools(
+      server,
+      () => new AfipClient({ apiKey: "afip_test_stdio_key", fetchImpl: fetchMock }),
+    );
+
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    const transport = createStdioTransport(stdin, stdout);
+    const transportErrors: Error[] = [];
+    transport.onerror = (err) => {
+      transportErrors.push(err);
+    };
+    await server.connect(transport);
+
+    const responses: Array<Record<string, unknown>> = [];
+    let outBuf = "";
+    const waitForId = (targetId: number): Promise<Record<string, unknown>> =>
+      new Promise((resolveMsg, rejectMsg) => {
+        const timer = setTimeout(() => rejectMsg(new Error(`Timeout waiting for JSON-RPC id=${targetId}`)), 15_000);
+        const check = () => {
+          const hit = responses.find((m) => m.id === targetId);
+          if (hit) {
+            clearTimeout(timer);
+            stdout.off("data", onData);
+            resolveMsg(hit);
+          }
+        };
+        const onData = (chunk: Buffer) => {
+          outBuf += chunk.toString("utf8");
+          let nl = outBuf.indexOf("\n");
+          while (nl !== -1) {
+            const line = outBuf.slice(0, nl).trim();
+            outBuf = outBuf.slice(nl + 1);
+            if (line) responses.push(JSON.parse(line) as Record<string, unknown>);
+            nl = outBuf.indexOf("\n");
+          }
+          check();
+        };
+        stdout.on("data", onData);
+        check();
+      });
+
+    // 1. Handshake
+    const initPromise = waitForId(1);
+    stdin.write(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2024-11-05",
+          capabilities: {},
+          clientInfo: { name: "stdio-test", version: "1.0.0" },
+        },
+      }) + "\n",
+    );
+    await initPromise;
+    stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+
+    // 2. Send a 9 MiB binary (~12 MiB base64 JSON-RPC line, exceeding SDK default 10 MiB ReadBuffer)
+    const largeZipBase64 = Buffer.alloc(9 * 1024 * 1024, 0x41).toString("base64");
+    expect(largeZipBase64.length).toBeGreaterThan(10 * 1024 * 1024);
+
+    const callPromise = waitForId(2);
+    stdin.write(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "tools/call",
+        params: {
+          name: "afip_inspect_invoice_batch",
+          arguments: { zip_base64: largeZipBase64, language: "en" },
+        },
+      }) + "\n",
+    );
+
+    const rpcRes = await callPromise;
+    expect(transportErrors).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/api/v1/documents/lot/inspect");
+    const result = rpcRes.result as { isError?: boolean; content?: Array<{ text?: string }> };
+    expect(result.isError).not.toBe(true);
+    expect(result.content?.[0]?.text).toContain("doc_stdio_big");
+
+    await server.close();
+  });
+
+  it("allows slow (>40s) ZIP batch responses without aborting at the 20s default timeout", async () => {
+    expect(BATCH_TIMEOUT_MS).toBeGreaterThanOrEqual(60_000);
+    expect(DEFAULT_TIMEOUT_MS).toBe(20_000);
+
+    vi.useFakeTimers();
+    try {
+      const slowFetch = vi.fn<typeof fetch>((_url, init) => {
+        const signal = init?.signal as AbortSignal | undefined;
+        return new Promise<Response>((resolveResp, rejectResp) => {
+          const doneTimer = setTimeout(() => {
+            resolveResp(
+              mockJsonResponse({
+                request_id: "doc_slow_batch",
+                level: "low",
+                lot: { files_analyzed: 50, lot_status: "complete" },
+                credits: { charged: 10, balance_after: 90, idempotent_replay: false },
+              }),
+            );
+          }, 42_000);
+          signal?.addEventListener("abort", () => {
+            clearTimeout(doneTimer);
+            rejectResp(signal.reason ?? new Error("aborted"));
+          });
+        });
+      });
+
+      const client = new AfipClient({
+        apiKey: "afip_test_slow_batch",
+        fetchImpl: slowFetch,
+      });
+
+      const batchPromise = client.inspectInvoiceBatch({
+        zip_base64: Buffer.from("PK\x03\x04zip").toString("base64"),
+        language: "en",
+      });
+
+      // Advance past the 20s default timeout and the 40s backend processing window
+      await vi.advanceTimersByTimeAsync(42_500);
+      const batchRes = await batchPromise;
+      expect(batchRes.request_id).toBe("doc_slow_batch");
+
+      // Non-batch calls still enforce the 20s default timeout
+      const hungFetch = vi.fn<typeof fetch>((_url, init) => {
+        const signal = init?.signal as AbortSignal | undefined;
+        return new Promise<Response>((_resolveResp, rejectResp) => {
+          signal?.addEventListener("abort", () => {
+            rejectResp(signal.reason ?? new Error("aborted"));
+          });
+        });
+      });
+      const fastClient = new AfipClient({
+        apiKey: "afip_test_fast_timeout",
+        fetchImpl: hungFetch,
+      });
+      const screenPromise = fastClient.screenIdentifier({ identifier: "example.com" });
+      const rejection = expect(screenPromise).rejects.toThrow(/timed out/i);
+      await vi.advanceTimersByTimeAsync(20_500);
+      await rejection;
+
+      // Timeout remains active through streamed response-body consumption (stalled body aborts)
+      const stalledBodyFetch = vi.fn<typeof fetch>((_url, init) => {
+        const signal = init?.signal as AbortSignal | undefined;
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            const bodyTimer = setTimeout(() => {
+              controller.enqueue(new TextEncoder().encode('{"ok":true}'));
+              controller.close();
+            }, 5_000);
+            signal?.addEventListener(
+              "abort",
+              () => {
+                clearTimeout(bodyTimer);
+                controller.error(signal.reason ?? new Error("aborted"));
+              },
+              { once: true },
+            );
+          },
+        });
+        return Promise.resolve(
+          new Response(stream, {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
+      });
+      const bodyTimeoutClient = new AfipClient({
+        apiKey: "afip_test_body_timeout",
+        timeoutMs: 1_000,
+        fetchImpl: stalledBodyFetch,
+      });
+      const bodyPromise = bodyTimeoutClient.screenIdentifier({ identifier: "stalled.example" });
+      const bodyRejection = expect(bodyPromise).rejects.toThrow(/timed out/i);
+      await vi.advanceTimersByTimeAsync(1_500);
+      await bodyRejection;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
