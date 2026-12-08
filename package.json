@@ -6,7 +6,7 @@
   "type": "module",
   "main": "./dist/index.js",
   "bin": {
-    "mcp-afip": "./dist/index.js"
+    "mcp-afip": "dist/index.js"
   },
   "files": [
     "dist",
@@ -34,7 +34,7 @@
   "homepage": "https://intelliacore.fr",
   "repository": {
     "type": "git",
-    "url": "https://github.com/HamzaQai/intelliacore-mcp-afip.git"
+    "url": "git+https://github.com/HamzaQai/intelliacore-mcp-afip.git"
   },
   "bugs": {
     "url": "https://github.com/HamzaQai/intelliacore-mcp-afip/issues"
