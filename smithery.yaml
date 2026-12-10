@@ -1,4 +1,4 @@
-# Smithery configuration for Intelliacore AFIP MCP Server
+# Smithery configuration for Intelliacore AFIP MCP Server (v1.5.0 — 20 stdio tools)
 # https://smithery.ai/docs/config#smitheryyaml
 
 startCommand:
@@ -9,18 +9,23 @@ startCommand:
       afipApiKey:
         type: string
         title: Intelliacore AFIP API Key
-        description: Optional for keyless public tools; required for commercial screening, Document API v1 & intel tools (get a free Sandbox key at https://intelliacore.fr/en/offer/).
+        description: Optional for 5 free public tools (RIB/invoice, .eml, SMS/WhatsApp, Threat Explorer, catalog); required for commercial screening & document API tools (get a free €0 Sandbox key in 10s at https://intelliacore.fr/en/offer/#abonnement-direct).
       afipApiUrl:
         type: string
         title: AFIP API Base URL
         default: https://api.intelliacore.fr
         description: Optional custom AFIP API base URL (defaults to https://api.intelliacore.fr).
+      afipX402Payment:
+        type: string
+        title: Optional x402 USDC Payment Header
+        description: Optional x402 payment payload (Base USDC, eip155:8453) for pay-per-request settlement without an API key.
   commandFunction: |-
     (config) => ({
       command: "node",
       args: ["dist/index.js"],
       env: {
         ...(config.afipApiKey ? { AFIP_API_KEY: config.afipApiKey } : {}),
+        ...(config.afipX402Payment ? { AFIP_X402_PAYMENT: config.afipX402Payment } : {}),
         AFIP_API_URL: config.afipApiUrl || "https://api.intelliacore.fr",
       },
     })

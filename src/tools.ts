@@ -19,6 +19,10 @@ export const AFIP_TOOL_NAMES = [
   "afip_inspect_invoice",
   "afip_inspect_invoice_batch",
   "afip_compare_rib_change",
+  "afip_inspect_sepa_batch",
+  "afip_inspect_inbound_email",
+  "afip_inspect_tenant_dossier",
+  "afip_check_wallet_balance",
 ] as const;
 
 const identifierTypeSchema = z.enum([
@@ -664,6 +668,180 @@ export function registerAfipTools(
           language,
           ...(idempotency_key ? { idempotency_key } : {}),
         });
+        return formatSuccessResult(result);
+      } catch (err) {
+        return formatErrorResult(err);
+      }
+    },
+  );
+
+  // 17. afip_inspect_sepa_batch
+  server.tool(
+    "afip_inspect_sepa_batch",
+    "Zero-storage pre-bank forensic audit of an ISO 20022 SEPA XML batch (pain.001 credit transfers or pain.008 direct debits, <= 500 ops) with optional stateless N vs N-1 comparison to detect silent IBAN swaps, duplicates, shared IBANs, EMI rails, and CtrlSum tampering (20 credits, idempotent). Requires AFIP_API_KEY.",
+    {
+      xml_base64: z
+        .string()
+        .min(4)
+        .max(7_000_000)
+        .describe("Base64-encoded ISO 20022 pain.001 or pain.008 XML file (<= 5 MiB decoded)"),
+      previous_xml_base64: z
+        .string()
+        .max(7_000_000)
+        .optional()
+        .describe("Optional base64-encoded prior N-1 SEPA XML batch for stateless diff (<= 5 MiB decoded)"),
+      language: z
+        .enum(["fr", "en"])
+        .optional()
+        .default("fr")
+        .describe("Response language ('fr' or 'en')"),
+      idempotency_key: z
+        .string()
+        .min(1)
+        .max(128)
+        .optional()
+        .describe("Optional idempotency key (auto-generated UUID v4 if omitted)"),
+    },
+    async ({ xml_base64, previous_xml_base64, language, idempotency_key }) => {
+      try {
+        const result = await getClient().inspectSepaBatch({
+          xml_base64,
+          ...(previous_xml_base64 ? { previous_xml_base64 } : {}),
+          language,
+          ...(idempotency_key ? { idempotency_key } : {}),
+        });
+        return formatSuccessResult(result);
+      } catch (err) {
+        return formatErrorResult(err);
+      }
+    },
+  );
+
+  // 18. afip_inspect_inbound_email
+  server.tool(
+    "afip_inspect_inbound_email",
+    "Zero-storage forensic BEC triage of a forwarded supplier/invoice email (.eml base64 or raw headers + body + PDF/XML attachments) in RAM (15 credits, idempotent). Requires AFIP_API_KEY.",
+    {
+      eml_base64: z
+        .string()
+        .max(11_200_000)
+        .optional()
+        .describe("Optional base64-encoded raw RFC 822 .eml message (<= 8 MiB decoded)"),
+      raw_headers: z
+        .string()
+        .max(65_536)
+        .optional()
+        .describe("Optional raw email headers"),
+      body_text: z
+        .string()
+        .max(100_000)
+        .optional()
+        .describe("Optional plain-text email body"),
+      attachment_pdf_base64: z
+        .string()
+        .max(8_400_000)
+        .optional()
+        .describe("Optional base64-encoded PDF attachment (<= 6 MiB decoded)"),
+      attachment_xml_base64: z
+        .string()
+        .max(2_800_000)
+        .optional()
+        .describe("Optional base64-encoded XML attachment"),
+      stated_supplier_or_bank: z
+        .string()
+        .max(140)
+        .optional()
+        .describe("Optional stated supplier or bank name"),
+      language: z
+        .enum(["fr", "en"])
+        .optional()
+        .default("fr")
+        .describe("Response language ('fr' or 'en')"),
+      idempotency_key: z
+        .string()
+        .min(1)
+        .max(128)
+        .optional()
+        .describe("Optional idempotency key (auto-generated UUID v4 if omitted)"),
+    },
+    async ({
+      eml_base64,
+      raw_headers,
+      body_text,
+      attachment_pdf_base64,
+      attachment_xml_base64,
+      stated_supplier_or_bank,
+      language,
+      idempotency_key,
+    }) => {
+      try {
+        const result = await getClient().inspectInboundEmail({
+          ...(eml_base64 ? { eml_base64 } : {}),
+          ...(raw_headers ? { raw_headers } : {}),
+          ...(body_text ? { body_text } : {}),
+          ...(attachment_pdf_base64 ? { attachment_pdf_base64 } : {}),
+          ...(attachment_xml_base64 ? { attachment_xml_base64 } : {}),
+          ...(stated_supplier_or_bank ? { stated_supplier_or_bank } : {}),
+          language,
+          ...(idempotency_key ? { idempotency_key } : {}),
+        });
+        return formatSuccessResult(result);
+      } catch (err) {
+        return formatErrorResult(err);
+      }
+    },
+  );
+
+  // 19. afip_inspect_tenant_dossier
+  server.tool(
+    "afip_inspect_tenant_dossier",
+    "Zero-storage forensic check of a French tenant income document or DGFiP tax notice (earnings arithmetic, RFR/RBG coherence, SPI format, ANTS 2D-Doc, PDF structure, zero PII retained) (15 credits, idempotent). Requires AFIP_API_KEY.",
+    {
+      pdf_base64: z
+        .string()
+        .max(14_000_000)
+        .optional()
+        .describe("Optional base64-encoded PDF tenant document (<= 10 MiB decoded)"),
+      text_content: z
+        .string()
+        .max(120_000)
+        .optional()
+        .describe("Optional extracted text or raw 2D-Doc string"),
+      language: z
+        .enum(["fr", "en"])
+        .optional()
+        .default("fr")
+        .describe("Response language ('fr' or 'en')"),
+      idempotency_key: z
+        .string()
+        .min(1)
+        .max(128)
+        .optional()
+        .describe("Optional idempotency key (auto-generated UUID v4 if omitted)"),
+    },
+    async ({ pdf_base64, text_content, language, idempotency_key }) => {
+      try {
+        const result = await getClient().inspectTenantDossier({
+          ...(pdf_base64 ? { pdf_base64 } : {}),
+          ...(text_content ? { text_content } : {}),
+          language,
+          ...(idempotency_key ? { idempotency_key } : {}),
+        });
+        return formatSuccessResult(result);
+      } catch (err) {
+        return formatErrorResult(err);
+      }
+    },
+  );
+
+  // 20. afip_check_wallet_balance
+  server.tool(
+    "afip_check_wallet_balance",
+    "Return the authenticated organization's remaining prepaid credits, monthly included quota, and budget caps (0 credits). Requires AFIP_API_KEY.",
+    {},
+    async () => {
+      try {
+        const result = await getClient().checkWalletBalance();
         return formatSuccessResult(result);
       } catch (err) {
         return formatErrorResult(err);

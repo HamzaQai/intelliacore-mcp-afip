@@ -7,7 +7,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { AfipClient, DEFAULT_AFIP_API_URL } from "./client.js";
 import { registerAfipTools } from "./tools.js";
 
-export const MCP_SERVER_VERSION = "1.4.0";
+export const MCP_SERVER_VERSION = "1.5.0";
 // Must accommodate the maximum 25 MiB ZIP base64 payload (~35M chars) plus JSON-RPC envelope overhead,
 // while staying bounded against unbounded stdio memory growth (SDK default is 10 MiB).
 export const MCP_STDIO_MAX_BUFFER_SIZE = 40 * 1024 * 1024;

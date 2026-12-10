@@ -1,12 +1,12 @@
 {
   "name": "@intelliacore/mcp-afip",
-  "version": "1.4.0",
-  "description": "Worldwide fraud intelligence: check any website, link, crypto wallet, brand or supplier before you trust it. 16 MCP tools for Threat Check API, Brand Watch, and zero-storage Document & Invoice Check, separating proven findings from reported sightings.",
+  "version": "1.5.0",
+  "description": "Worldwide fraud intelligence: check any website, link, crypto wallet, brand or supplier before you trust it. 20 MCP tools for Threat Check API, Brand Watch, SEPA/Email/Tenant Forensics, and zero-storage Document & Invoice Check, separating proven findings from reported sightings.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
   "bin": {
-    "mcp-afip": "dist/index.js"
+    "mcp-afip": "./dist/index.js"
   },
   "files": [
     "dist",
@@ -34,7 +34,7 @@
   "homepage": "https://intelliacore.fr",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/HamzaQai/intelliacore-mcp-afip.git"
+    "url": "https://github.com/HamzaQai/intelliacore-mcp-afip.git"
   },
   "bugs": {
     "url": "https://github.com/HamzaQai/intelliacore-mcp-afip/issues"

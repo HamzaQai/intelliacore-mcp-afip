@@ -2,13 +2,13 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.HamzaQai/intelliacore-afip",
   "title": "Intelliacore Fraud Intelligence",
-  "description": "Fraud intelligence: 12 remote MCP tools for websites, crypto, brands, Factur-X & PDF/ZIP invoices.",
+  "description": "Domain impersonation, RIB/invoice forensics & threat screening: 16 remote HTTP / 20 stdio MCP tools.",
   "websiteUrl": "https://intelliacore.fr/en/",
   "repository": {
     "url": "https://github.com/HamzaQai/intelliacore-mcp-afip",
     "source": "github"
   },
-  "version": "1.4.0",
+  "version": "1.5.0",
   "remotes": [
     {
       "type": "streamable-http",
@@ -16,7 +16,7 @@
       "headers": [
         {
           "name": "X-API-Key",
-          "description": "Optional for 4 keyless public tools; free Sandbox key (500 checks/mo) at https://intelliacore.fr/en/offer/",
+          "description": "Optional for 4 keyless remote HTTP tools (5 in stdio); free €0 Sandbox key (500 checks/mo + 100 doc credits) at https://intelliacore.fr/en/offer/#abonnement-direct",
           "isRequired": false,
           "isSecret": true
         }

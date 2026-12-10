@@ -110,6 +110,31 @@ export interface RibChangeCompareRequest {
   idempotency_key?: string;
 }
 
+export interface SepaBatchInspectRequest {
+  xml_base64: string;
+  previous_xml_base64?: string;
+  language?: "fr" | "en";
+  idempotency_key?: string;
+}
+
+export interface InboundEmailInspectRequest {
+  eml_base64?: string;
+  raw_headers?: string;
+  body_text?: string;
+  attachment_pdf_base64?: string;
+  attachment_xml_base64?: string;
+  stated_supplier_or_bank?: string;
+  language?: "fr" | "en";
+  idempotency_key?: string;
+}
+
+export interface TenantDossierInspectRequest {
+  pdf_base64?: string;
+  text_content?: string;
+  language?: "fr" | "en";
+  idempotency_key?: string;
+}
+
 export interface EmailEmlInspectRequest {
   raw_eml: string;
 }
@@ -188,10 +213,32 @@ export const DEFAULT_AFIP_API_URL = "https://api.intelliacore.fr";
 export const DEFAULT_TIMEOUT_MS = 20_000;
 export const DOCUMENT_TIMEOUT_MS = 35_000;
 export const BATCH_TIMEOUT_MS = 65_000;
-const USER_AGENT = "@intelliacore/mcp-afip/1.4.0";
+const USER_AGENT = "@intelliacore/mcp-afip/1.5.0";
 const MAX_PDF_BASE64_CHARS = 14_200_000;
 const MAX_XML_BASE64_CHARS = 2_800_000;
+const MAX_SEPA_XML_BASE64_CHARS = 7_000_000;
+const MAX_SEPA_XML_DECODED_BYTES = 5 * 1024 * 1024;
+const MAX_EML_BASE64_CHARS = 11_200_000;
+const MAX_EML_DECODED_BYTES = 8 * 1024 * 1024;
+const MAX_ATTACHMENT_PDF_BASE64_CHARS = 8_400_000;
+const MAX_ATTACHMENT_PDF_DECODED_BYTES = 6 * 1024 * 1024;
+const MAX_ATTACHMENT_XML_DECODED_BYTES = 2 * 1024 * 1024;
+const MAX_TENANT_PDF_BASE64_CHARS = 14_000_000;
+const MAX_TENANT_PDF_DECODED_BYTES = 10 * 1024 * 1024;
 const MAX_ZIP_BASE64_CHARS = 35_000_000;
+const IDEMPOTENCY_KEY_RE = /^[\x21-\x7e]{1,128}$/;
+
+function resolveIdempotencyKey(raw?: string): string {
+  const cleaned = raw?.trim();
+  if (!cleaned) return randomUUID();
+  if (!IDEMPOTENCY_KEY_RE.test(cleaned)) {
+    throw new AfipApiError(
+      422,
+      "Parameter 'idempotency_key' must be 1..128 visible ASCII characters without whitespace.",
+    );
+  }
+  return cleaned;
+}
 const MAX_ZIP_DECODED_BYTES = 25 * 1024 * 1024;
 const MAX_RIB_FILE_BASE64_CHARS = 8_200_000;
 const MAX_RIB_FILE_DECODED_BYTES = 6_000_000;
@@ -292,6 +339,15 @@ export class AfipClient {
       throw new AfipApiError(
         401,
         `AFIP_API_KEY is required for '${toolLabel}'. ${COMMERCIAL_KEY_GUIDANCE} Note: public tools (afip_inspect_rib_or_invoice, afip_inspect_email_eml, afip_inspect_sms_whatsapp, afip_threat_explorer) work without an API key.`,
+      );
+    }
+  }
+
+  private ensureApiKeyOnly(toolLabel: string): void {
+    if (!this.apiKey) {
+      throw new AfipApiError(
+        401,
+        `Dedicated AFIP_API_KEY (X-API-Key) is required for '${toolLabel}' (x402 X-PAYMENT alone is not supported on this endpoint). ${COMMERCIAL_KEY_GUIDANCE}`,
       );
     }
   }
@@ -574,7 +630,17 @@ export class AfipClient {
   async exploreThreatIntelligence(
     query: string,
   ): Promise<Record<string, unknown>> {
-    const encoded = encodeURIComponent(query.trim());
+    const trimmed = query.trim();
+    const compact = trimmed.replace(/[\s.-]/g, "");
+    const looksLikeIban = /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/i.test(compact);
+    const looksLikePhone = /^\+?\d{8,15}$/.test(compact);
+    if (looksLikeIban || looksLikePhone) {
+      throw new AfipApiError(
+        400,
+        "Personal identifiers (IBAN / phone) must never be sent in GET URL query strings. Use afip_screen_identifier (POST /api/v1/screening/check) instead.",
+      );
+    }
+    const encoded = encodeURIComponent(trimmed);
     return this.getJson<Record<string, unknown>>(
       `/api/v1/self-serve/explorer?q=${encoded}`,
       { requireAuth: false },
@@ -742,6 +808,158 @@ export class AfipClient {
         timeoutMs: DOCUMENT_TIMEOUT_MS,
       },
     );
+  }
+
+  // 17. afip_inspect_sepa_batch (POST /api/v1/documents/sepa/inspect)
+  async inspectSepaBatch(
+    request: SepaBatchInspectRequest,
+  ): Promise<Record<string, unknown>> {
+    this.ensureApiKeyOnly("afip_inspect_sepa_batch");
+    const idempotencyKey = resolveIdempotencyKey(request.idempotency_key);
+    const xmlBytes = decodeBase64Bounded(
+      request.xml_base64,
+      MAX_SEPA_XML_BASE64_CHARS,
+      MAX_SEPA_XML_DECODED_BYTES,
+      "xml_base64",
+    );
+    const form = new FormData();
+    form.append(
+      "file",
+      new Blob([xmlBytes as BlobPart], { type: "application/xml" }),
+      "sepa_batch.xml",
+    );
+    const prevB64 = request.previous_xml_base64?.trim();
+    if (prevB64) {
+      const prevBytes = decodeBase64Bounded(
+        prevB64,
+        MAX_SEPA_XML_BASE64_CHARS,
+        MAX_SEPA_XML_DECODED_BYTES,
+        "previous_xml_base64",
+      );
+      form.append(
+        "previous_file",
+        new Blob([prevBytes as BlobPart], { type: "application/xml" }),
+        "previous_sepa_batch.xml",
+      );
+    }
+    form.append("language", request.language ?? "fr");
+    return this.postFormData<Record<string, unknown>>(
+      "/api/v1/documents/sepa/inspect",
+      form,
+      {
+        requireAuth: true,
+        toolLabel: "afip_inspect_sepa_batch",
+        extraHeaders: { "Idempotency-Key": idempotencyKey },
+        timeoutMs: DOCUMENT_TIMEOUT_MS,
+      },
+    );
+  }
+
+  // 18. afip_inspect_inbound_email (POST /api/v1/documents/inbound-email/inspect)
+  async inspectInboundEmail(
+    request: InboundEmailInspectRequest,
+  ): Promise<Record<string, unknown>> {
+    this.ensureApiKeyOnly("afip_inspect_inbound_email");
+    const idempotencyKey = resolveIdempotencyKey(request.idempotency_key);
+    const eml = request.eml_base64?.trim();
+    const rawHeaders = request.raw_headers?.trim();
+    const bodyText = request.body_text?.trim();
+    const attPdf = request.attachment_pdf_base64?.trim();
+    const attXml = request.attachment_xml_base64?.trim();
+    if (!eml && !rawHeaders && !bodyText && !attPdf && !attXml) {
+      throw new AfipApiError(
+        422,
+        "Provide at least one of 'eml_base64', 'raw_headers', 'body_text', 'attachment_pdf_base64', or 'attachment_xml_base64'.",
+      );
+    }
+    if (eml) {
+      decodeBase64Bounded(eml, MAX_EML_BASE64_CHARS, MAX_EML_DECODED_BYTES, "eml_base64");
+    }
+    if (attPdf) {
+      decodeBase64Bounded(
+        attPdf,
+        MAX_ATTACHMENT_PDF_BASE64_CHARS,
+        MAX_ATTACHMENT_PDF_DECODED_BYTES,
+        "attachment_pdf_base64",
+      );
+    }
+    if (attXml) {
+      decodeBase64Bounded(
+        attXml,
+        MAX_XML_BASE64_CHARS,
+        MAX_ATTACHMENT_XML_DECODED_BYTES,
+        "attachment_xml_base64",
+      );
+    }
+    const payload: Record<string, unknown> = {
+      language: request.language ?? "fr",
+    };
+    if (eml) payload.eml_base64 = eml;
+    if (rawHeaders) payload.raw_headers = rawHeaders;
+    if (bodyText) payload.body_text = bodyText;
+    if (attPdf) payload.attachment_pdf_base64 = attPdf;
+    if (attXml) payload.attachment_xml_base64 = attXml;
+    if (request.stated_supplier_or_bank?.trim()) {
+      payload.stated_supplier_or_bank = request.stated_supplier_or_bank.trim();
+    }
+    return this.postJson<Record<string, unknown>>(
+      "/api/v1/documents/inbound-email/inspect",
+      payload,
+      {
+        requireAuth: true,
+        toolLabel: "afip_inspect_inbound_email",
+        extraHeaders: { "Idempotency-Key": idempotencyKey },
+        timeoutMs: DOCUMENT_TIMEOUT_MS,
+      },
+    );
+  }
+
+  // 19. afip_inspect_tenant_dossier (POST /api/v1/documents/tenant-dossier/inspect)
+  async inspectTenantDossier(
+    request: TenantDossierInspectRequest,
+  ): Promise<Record<string, unknown>> {
+    this.ensureApiKeyOnly("afip_inspect_tenant_dossier");
+    const idempotencyKey = resolveIdempotencyKey(request.idempotency_key);
+    const pdfB64 = request.pdf_base64?.trim();
+    const textContent = request.text_content?.trim();
+    if (!pdfB64 && !textContent) {
+      throw new AfipApiError(
+        422,
+        "Provide at least 'pdf_base64' or 'text_content' for tenant dossier inspection.",
+      );
+    }
+    if (pdfB64) {
+      decodeBase64Bounded(
+        pdfB64,
+        MAX_TENANT_PDF_BASE64_CHARS,
+        MAX_TENANT_PDF_DECODED_BYTES,
+        "pdf_base64",
+      );
+    }
+    const payload: Record<string, unknown> = {
+      language: request.language ?? "fr",
+    };
+    if (pdfB64) payload.pdf_base64 = pdfB64;
+    if (textContent) payload.text_content = textContent;
+    return this.postJson<Record<string, unknown>>(
+      "/api/v1/documents/tenant-dossier/inspect",
+      payload,
+      {
+        requireAuth: true,
+        toolLabel: "afip_inspect_tenant_dossier",
+        extraHeaders: { "Idempotency-Key": idempotencyKey },
+        timeoutMs: DOCUMENT_TIMEOUT_MS,
+      },
+    );
+  }
+
+  // 20. afip_check_wallet_balance (GET /api/v1/self-serve/wallet)
+  async checkWalletBalance(): Promise<Record<string, unknown>> {
+    this.ensureApiKeyOnly("afip_check_wallet_balance");
+    return this.getJson<Record<string, unknown>>("/api/v1/self-serve/wallet", {
+      requireAuth: true,
+      toolLabel: "afip_check_wallet_balance",
+    });
   }
 
   // Retained programmatic helper for SDK callers

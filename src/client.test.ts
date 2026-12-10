@@ -26,7 +26,7 @@ function mockJsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-describe("AfipClient (v1.2.0 — 12 Microproduct Tools)", () => {
+describe("AfipClient (v1.5.0 — 20 AFIP Tools)", () => {
   it("allows keyless construction for public/acquisition tools and blocks commercial tools with clear upgrade & x402 instructions", async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       mockJsonResponse({
@@ -102,6 +102,16 @@ describe("AfipClient (v1.2.0 — 12 Microproduct Tools)", () => {
     expect(fetchMock.mock.calls[2]?.[0]).toBe(
       `${DEFAULT_AFIP_API_URL}/api/v1/self-serve/explorer?q=bnp-paribas`,
     );
+
+    // Personal IBAN / phone MUST be rejected locally before entering any GET URL query string
+    const callsBefore = fetchMock.mock.calls.length;
+    await expect(
+      keyless.exploreThreatIntelligence("FR7630006000011234567890189"),
+    ).rejects.toThrow(/afip_screen_identifier/i);
+    await expect(
+      keyless.exploreThreatIntelligence("+33612345678"),
+    ).rejects.toThrow(/afip_screen_identifier/i);
+    expect(fetchMock.mock.calls.length).toBe(callsBefore);
   });
 
   it("screens single and batch identifiers with X-API-Key", async () => {
@@ -397,8 +407,8 @@ describe("AfipClient (v1.2.0 — 12 Microproduct Tools)", () => {
   });
 });
 
-describe("MCP Server tool registration & manifests (v1.4.0)", () => {
-  it("registers all 16 MCP tools over MCP protocol", async () => {
+describe("MCP Server tool registration & manifests (v1.5.0)", () => {
+  it("registers all 20 MCP tools over MCP protocol", async () => {
     const server = new McpServer({
       name: "intelliacore-afip",
       version: MCP_SERVER_VERSION,
@@ -415,14 +425,14 @@ describe("MCP Server tool registration & manifests (v1.4.0)", () => {
 
     const { tools } = await mcpClient.listTools();
     const names = tools.map((t) => t.name);
-    expect(names).toHaveLength(16);
+    expect(names).toHaveLength(20);
     expect(names).toEqual([...AFIP_TOOL_NAMES]);
 
     await mcpClient.close();
     await server.close();
   });
 
-  it("has synchronized v1.4.0 versions across package.json, server.json, and index.ts", () => {
+  it("has synchronized v1.5.0 versions across package.json, server.json, and index.ts", () => {
     const pkg = JSON.parse(
       readFileSync(resolve(process.cwd(), "package.json"), "utf-8"),
     ) as { version: string };
@@ -435,14 +445,110 @@ describe("MCP Server tool registration & manifests (v1.4.0)", () => {
       remotes?: Array<{ type: string; url: string }>;
     };
 
-    expect(MCP_SERVER_VERSION).toBe("1.4.0");
-    expect(pkg.version).toBe("1.4.0");
-    expect(srv.version).toBe("1.4.0");
-    if (srv.packages && srv.packages.length > 0) {
+    expect(MCP_SERVER_VERSION).toBe("1.5.0");
+    expect(pkg.version).toBe("1.5.0");
+    expect(srv.version).toBe("1.5.0");
+    if (srv.packages?.length) {
       expect(srv.packages[0]?.identifier).toBe("@intelliacore/mcp-afip");
-      expect(srv.packages[0]?.version).toBe("1.4.0");
+      expect(srv.packages[0]?.version).toBe("1.5.0");
     }
     expect(srv.remotes?.[0]?.url).toBe("https://api.intelliacore.fr/mcp");
+  });
+
+  it("supports v1.5.0 parity tools (SEPA batch, inbound email, tenant dossier, wallet balance)", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(mockJsonResponse({ request_id: "sepa_1", level: "medium", signals: [] }))
+      .mockResolvedValueOnce(mockJsonResponse({ request_id: "mail_1", level: "high", signals: [] }))
+      .mockResolvedValueOnce(mockJsonResponse({ request_id: "ten_1", level: "low", signals: [] }))
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          organization_slug: "acme-corp",
+          plan: "growth",
+          monthly_included_credits: 5000,
+          monthly_used_credits: 120,
+          monthly_remaining_credits: 4880,
+          prepaid_credits: 500,
+          bonus_api_credits: 0,
+          total_available_credits: 5380,
+          budget_caps: { daily_credit_cap: 0, monthly_credit_cap: 0, max_credits_per_call: 0, daily_credits_used: 0 },
+          affiliate: { code: "ic_12345678", share_url: "https://intelliacore.fr/offre/?ref=ic_12345678", referrals_count: 0, earned_eur: 0 },
+        }),
+      );
+
+    const server = new McpServer({ name: "intelliacore-afip", version: MCP_SERVER_VERSION });
+    registerAfipTools(server, () => new AfipClient({ apiKey: "afip_v15_parity_key", fetchImpl: fetchMock }));
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const mcpClient = new Client({ name: "test-client", version: "1.0.0" });
+    await Promise.all([server.connect(serverTransport), mcpClient.connect(clientTransport)]);
+
+    const rSepa = await mcpClient.callTool({
+      name: "afip_inspect_sepa_batch",
+      arguments: {
+        xml_base64: Buffer.from("<Document/>").toString("base64"),
+        previous_xml_base64: Buffer.from("<Document/>").toString("base64"),
+        language: "fr",
+        idempotency_key: "sepa-idem-1",
+      },
+    });
+    expect(rSepa.isError).toBeFalsy();
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("https://api.intelliacore.fr/api/v1/documents/sepa/inspect");
+
+    const rMail = await mcpClient.callTool({
+      name: "afip_inspect_inbound_email",
+      arguments: {
+        body_text: "Merci de payer sur notre nouveau RIB FR76...",
+        stated_supplier_or_bank: "ACME",
+        idempotency_key: "mail-idem-1",
+      },
+    });
+    expect(rMail.isError).toBeFalsy();
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("https://api.intelliacore.fr/api/v1/documents/inbound-email/inspect");
+
+    const rTenant = await mcpClient.callTool({
+      name: "afip_inspect_tenant_dossier",
+      arguments: {
+        text_content: "Avis d'impot Revenu fiscal de reference 38000 EUR",
+        idempotency_key: "ten-idem-1",
+      },
+    });
+    expect(rTenant.isError).toBeFalsy();
+    expect(fetchMock.mock.calls[2]?.[0]).toBe("https://api.intelliacore.fr/api/v1/documents/tenant-dossier/inspect");
+
+    const rWallet = await mcpClient.callTool({
+      name: "afip_check_wallet_balance",
+      arguments: {},
+    });
+    expect(rWallet.isError).toBeFalsy();
+    expect(fetchMock.mock.calls[3]?.[0]).toBe("https://api.intelliacore.fr/api/v1/self-serve/wallet");
+
+    // Empty inbound email / tenant dossier, invalid base64, and bad idempotency_key rejected client-side before fetch
+    const emptyMail = await mcpClient.callTool({ name: "afip_inspect_inbound_email", arguments: {} });
+    expect(emptyMail.isError).toBe(true);
+    const badB64Mail = await mcpClient.callTool({
+      name: "afip_inspect_inbound_email",
+      arguments: { eml_base64: "not-valid-base64!!!" },
+    });
+    expect(badB64Mail.isError).toBe(true);
+    const badIdem = await mcpClient.callTool({
+      name: "afip_inspect_tenant_dossier",
+      arguments: { text_content: "Avis impot", idempotency_key: "has space\n" },
+    });
+    expect(badIdem.isError).toBe(true);
+    const emptyTenant = await mcpClient.callTool({ name: "afip_inspect_tenant_dossier", arguments: {} });
+    expect(emptyTenant.isError).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    // x402-only client without AFIP_API_KEY rejected client-side on wallet & document endpoints
+    const x402Only = new AfipClient({ xPayment: "x402_proof", fetchImpl: fetchMock });
+    await expect(x402Only.checkWalletBalance()).rejects.toThrow(/Dedicated AFIP_API_KEY/i);
+    await expect(
+      x402Only.inspectTenantDossier({ text_content: "Avis" }),
+    ).rejects.toThrow(/Dedicated AFIP_API_KEY/i);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    await mcpClient.close();
+    await server.close();
   });
 
   it("accepts large (>10 MiB) base64 document uploads over real stdio transport", async () => {
